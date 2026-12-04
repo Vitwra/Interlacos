@@ -1,7 +1,10 @@
 # Interlaços — Projeto Integrador
 
 Loja de produtos artesanais e da roça: crochê, queijos, quitandas e hortifrúti
-de produtores locais.
+de produtores locais. Projeto da disciplina de Projeto Integrador.
+
+O pagamento não passa pelo site: é feito direto com cada produtora, nos encontros
+semanais ou na entrega. O site registra o pedido, o desconto e o andamento.
 
 - [`frontend/`](frontend/README.md): React + Vite
 - [`backend/`](backend/README.md): Node.js + Express

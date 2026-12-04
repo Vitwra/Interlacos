@@ -19,7 +19,8 @@ const SHIPPING = {
   retirada: { label: 'Retirar no encontro semanal', detail: 'Grátis · sábado de manhã', price: 0 },
 };
 
-const STEPS = ['Carrinho', 'Entrega', 'Pagamento', 'Pronto!'];
+// O pagamento não passa pelo site: é feito direto com cada produtora, nos encontros ou na entrega.
+const STEPS = ['Carrinho', 'Entrega', 'Confirmação', 'Pronto!'];
 const YARN_SEGMENTS = ['M0 15 C80 3 150 27 233 15', 'S390 3 466 15', 'S620 27 700 15'];
 
 /** Tela depois que o pedido foi criado. */
@@ -34,7 +35,10 @@ function Confirmacao({ order }) {
         {order.discount > 0 && <> (com {formatBRL(order.discount)} de desconto do cupom {order.coupon.codigo})</>}
       </p>
       {order.address && <p className="muted small">Entrega em: <AddressText address={order.address} /></p>}
-      <p className="muted">As produtoras vão confirmar a entrega com você. Acompanhe tudo em “Meus pedidos”.</p>
+      <p className="muted">
+        As produtoras vão confirmar com você. O pagamento de <b>{formatBRL(order.total)}</b> é feito direto
+        com elas, {order.delivery === 'retirada' ? 'no encontro semanal' : 'na entrega'}. Acompanhe tudo em “Meus pedidos”.
+      </p>
       <div className="cart-done-actions">
         <Link to="/perfil" className="btn btn-primary btn-lg">Ver meus pedidos</Link>
         <Link to="/produtos" className="btn btn-ghost btn-lg">Continuar comprando</Link>
@@ -252,7 +256,7 @@ export default function Carrinho() {
               >
                 {checkout.busy ? 'Enviando pedido…' : user ? 'Finalizar pedido' : 'Entrar para finalizar'}
               </button>
-              <p className="summary-note">Você só paga depois de confirmar a entrega com cada produtora.</p>
+              <p className="summary-note">Nada é cobrado pelo site: o pagamento é feito direto com cada produtora, no encontro semanal ou na entrega.</p>
             </aside>
           </div>
         )}
