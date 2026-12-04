@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import MakerProducts from '../components/MakerProducts';
 import MakerSettings from '../components/MakerSettings';
+import { fairLabel, fairWhen, pickupLabel } from '../data/pickup';
 import { Logo } from '../components/Header';
 import Doodle from '../components/Doodle';
 import { YarnPath, YarnProgress } from '../components/Yarn';
@@ -39,7 +40,7 @@ function OrderCard({ order, onChange }) {
   const [state, setState] = useState({ busy: false, error: '' });
   const s = STATUS[order.status];
   const rec = order.recebimento ?? { tipo: 'retirada' };
-  const actions = rec.tipo === 'retirada' ? NEXT_ACTION_PICKUP : NEXT_ACTION;
+  const actions = rec.tipo === 'entrega' ? NEXT_ACTION : NEXT_ACTION_PICKUP;
 
   // change: { status } ou { pago }
   const send = async (change) => {
@@ -73,9 +74,11 @@ function OrderCard({ order, onChange }) {
           <p className="small delivery">
             {rec.tipo === 'entrega'
               ? (order.address ? <>Você entrega em: <AddressText address={order.address} /></> : 'Você entrega')
-              : rec.ponto
-                ? <>Retira em: <b>{rec.ponto.nome}</b> · {rec.ponto.endereco}{rec.ponto.quando ? ` · ${rec.ponto.quando}` : ''}</>
-                : 'Retirada'}
+              : rec.tipo === 'feira'
+                ? <>Entregar na {fairLabel(rec.feira.tipo).toLowerCase()}: <b>{rec.feira.nome}</b> · {fairWhen(rec.feira)} · {rec.feira.endereco}</>
+                : rec.ponto
+                  ? <>Retira com você ({pickupLabel(rec.ponto.tipo).toLowerCase()}): <b>{rec.ponto.nome}</b> · {rec.ponto.endereco}</>
+                  : 'Retirada'}
           </p>
         </div>
       </div>

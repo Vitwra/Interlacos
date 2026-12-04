@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { HttpError } from '../errors.js';
 import { requireAuth } from '../auth.js';
 import { makerProfile } from '../makers.js';
+import { fairsOf, fairSnapshot } from '../fairs.js';
 import { toCustomerOrder as toPublicOrder } from '../orders.js';
 import { applyCoupon } from '../coupons.js';
 
@@ -25,7 +26,7 @@ export default function pedidosRouter(db) {
   // POST /api/pedidos
   // {
   //   itens: [{ id, qtd }],
-  //   recebimento: { "<produtora>": { tipo: 'entrega' } | { tipo: 'retirada', pontoId } },
+  //   recebimento: { "<produtora>": { tipo: 'entrega' } | { tipo: 'retirada', pontoId } | { tipo: 'feira', feiraId } },
   //   enderecoId?,  // obrigatório se alguma produtora for entregar (GET /api/enderecos)
   //   cupom?
   // }
@@ -57,6 +58,11 @@ export default function pedidosRouter(db) {
         const ponto = profile.pontos.find((p) => p.id === choice.pontoId);
         if (!ponto) throw new HttpError(400, `Escolha onde retirar os itens de ${maker}.`);
         return [maker, { tipo: 'retirada', taxa: 0, ponto: { ...ponto } }];
+      }
+      if (choice?.tipo === 'feira') {
+        const fair = fairsOf(db, maker).find((f) => f.id === choice.feiraId);
+        if (!fair) throw new HttpError(400, `${maker} não estará nessa feira (ou ela já passou). Escolha outra opção.`);
+        return [maker, { tipo: 'feira', taxa: 0, feira: fairSnapshot(fair) }];
       }
       throw new HttpError(400, `Escolha como receber os itens de ${maker}.`);
     }));

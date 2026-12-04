@@ -7,7 +7,7 @@ import { createApp } from '../src/app.js';
 import { MAKERS } from '../src/data/seed.js';
 
 // Escolhas de recebimento prontas para os testes (o servidor só olha as produtoras do pedido).
-const RETIRADA = Object.fromEntries(MAKERS.map((m) => [m.name, { tipo: 'retirada', pontoId: m.pontos[0].id }]));
+const RETIRADA = Object.fromEntries(MAKERS.map((m) => [m.name, m.pontos[0] ? { tipo: 'retirada', pontoId: m.pontos[0].id } : { tipo: 'entrega' }]));
 const ENTREGA = Object.fromEntries(MAKERS.map((m) => [m.name, m.fazEntrega ? { tipo: 'entrega' } : RETIRADA[m.name]]));
 
 let server;
@@ -368,7 +368,7 @@ test('entrega pela produtora ou retirada em locais', async () => {
   assert.equal(pedido.porProdutora['Horta do Zé'].valor, 35);
 
   // só retirada: não pede endereço
-  const soRetirada = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'h1', qtd: 1 }], recebimento: { 'Horta do Zé': { tipo: 'retirada', pontoId: 'pt-feira' } } } });
+  const soRetirada = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'h1', qtd: 1 }], recebimento: { 'Horta do Zé': { tipo: 'retirada', pontoId: 'pt-casa' } } } });
   assert.equal(soRetirada.status, 201);
   assert.equal(soRetirada.body.address, null);
 
@@ -387,19 +387,22 @@ test('produtora configura entrega e locais; administração cadastra com entrega
   assert.equal(atual.taxaEntrega, 8);
 
   const put = (body) => call('/produtora/perfil', { method: 'PUT', token: produtora, body });
-  assert.equal((await put({ ...atual, fazEntrega: false, pontos: [] })).status, 400); // sem nenhuma opção
+  assert.equal((await put({ ...atual, pontos: [{ tipo: 'feira', nome: 'X', endereco: 'Rua Y' }] })).status, 400); // feira não é local fixo
   assert.equal((await put({ ...atual, taxaEntrega: 500 })).status, 400);
   assert.equal((await put({ ...atual, pontos: [{ tipo: 'nave', nome: 'X', endereco: 'Y' }] })).status, 400);
 
   const novo = await put({
     ...atual, taxaEntrega: 9.5,
-    pontos: [atual.pontos[0], { tipo: 'evento', nome: 'Festa do Queijo', endereco: 'Praça Central', quando: 'Agosto' }],
+    pontos: [atual.pontos[0], { tipo: 'outro', nome: 'Banca no Mercado', endereco: 'Mercado Municipal, box 4', quando: 'Sextas, 8h às 14h' }],
   });
   assert.equal(novo.status, 200);
   assert.equal(novo.body.taxaEntrega, 9.5);
   assert.equal(novo.body.pontos[0].id, atual.pontos[0].id); // mantém o id antigo
   assert.match(novo.body.pontos[1].id, /^pt-/);
-  assert.ok((await call('/produtoras')).body.find((m) => m.name === 'Sítio Boa Vista').pontos.some((p) => p.nome === 'Festa do Queijo'));
+  assert.ok((await call('/produtoras')).body.find((m) => m.name === 'Sítio Boa Vista').pontos.some((p) => p.nome === 'Banca no Mercado'));
+  // sem entrega e sem local fixo vale, porque ela participa das feiras da agenda
+  assert.equal((await put({ ...novo.body, fazEntrega: false, pontos: [] })).status, 200);
+  await put(novo.body); // volta (com entrega)
 
   const adm = (await call('/auth/login', { method: 'POST', body: { email: 'adm@teste.com', senha: '123456' } })).body.token;
   assert.equal((await call('/admin/produtoras', { method: 'POST', token: adm, body: { email: 'kika@teste.com', maker: 'Doces da Kika', fazEntrega: true, taxaEntrega: -1 } })).status, 400);
@@ -408,4 +411,63 @@ test('produtora configura entrega e locais; administração cadastra com entrega
   const kika = (await call('/produtoras')).body.find((m) => m.name === 'Doces da Kika');
   assert.deepEqual([kika.fazEntrega, kika.taxaEntrega, kika.areaEntrega], [true, 6, 'Centro']);
   assert.equal((await call('/admin/produtoras', { token: adm })).body.produtoras.find((p) => p.email === 'kika@teste.com').fazEntrega, true);
+});
+
+test('agenda de feiras', async () => {
+  const feiras = (await call('/feiras')).body;
+  assert.ok(feiras.length >= 9);
+  assert.ok(feiras.every((f, i) => i === 0 || (feiras[i - 1].data + feiras[i - 1].inicio) <= (f.data + f.inicio))); // em ordem
+  assert.equal(feiras[0].podeEditar, false); // sem login
+  const produtor = feiras.find((f) => f.nome === 'Feira do Produtor');
+  assert.ok(produtor.produtoras.includes('Horta do Zé'));
+
+  const adm = (await call('/auth/login', { method: 'POST', body: { email: 'adm@teste.com', senha: '123456' } })).body.token;
+  const boavista = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Lia', email: 'lia@teste.com', senha: '123456' } })).body.token;
+
+  const amanha = new Date(); amanha.setDate(amanha.getDate() + 1);
+  const data = amanha.toLocaleDateString('sv-SE');
+  const base = { nome: 'Feira da Lua', tipo: 'feira', endereco: 'Praça da Lua', data, inicio: '18:00', fim: '22:00', descricao: '' };
+  assert.equal((await call('/feiras', { method: 'POST', token: cliente, body: base })).status, 403);
+  assert.equal((await call('/feiras', { method: 'POST', token: boavista, body: { ...base, data: '2020-01-01' } })).status, 400);
+  assert.equal((await call('/feiras', { method: 'POST', token: boavista, body: { ...base, fim: '17:00' } })).status, 400);
+  assert.equal((await call('/feiras', { method: 'POST', token: boavista, body: { ...base, tipo: 'show' } })).status, 400);
+
+  const criada = await call('/feiras', { method: 'POST', token: boavista, body: base });
+  assert.equal(criada.status, 201);
+  assert.deepEqual(criada.body.produtoras, ['Sítio Boa Vista']); // quem cadastra participa
+  assert.equal(criada.body.podeEditar, true);
+  const id = criada.body.id;
+
+  // outra produtora não edita a feira dela; a administração edita
+  const horta = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Zé', email: 'horta2@teste.com', senha: '123456' } })).body.token;
+  await call('/admin/produtoras', { method: 'POST', token: adm, body: { email: 'horta2@teste.com', maker: 'Horta do Zé' } });
+  assert.equal((await call(`/feiras/${id}`, { method: 'PUT', token: horta, body: { ...base, nome: 'Outra' } })).status, 403);
+  assert.equal((await call(`/feiras/${id}`, { method: 'PUT', token: adm, body: { ...base, nome: 'Feira da Lua Cheia' } })).body.nome, 'Feira da Lua Cheia');
+
+  // participar
+  const entrou = await call(`/feiras/${id}/participar`, { method: 'POST', token: horta, body: { vou: true } });
+  assert.deepEqual(entrou.body.produtoras, ['Sítio Boa Vista', 'Horta do Zé']);
+  assert.equal((await call(`/feiras/${id}/participar`, { method: 'POST', token: cliente, body: { vou: true } })).status, 403);
+
+  // retirar na feira
+  const pedir = (feiraId) => call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'h2', qtd: 1 }], recebimento: { 'Horta do Zé': { tipo: 'feira', feiraId } } } });
+  const ok = await pedir(id);
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.fulfillment['Horta do Zé'].feira.nome, 'Feira da Lua Cheia');
+  assert.equal(ok.body.fulfillment['Horta do Zé'].feira.data, data);
+  assert.equal(ok.body.address, null);
+  const natal = feiras.find((f) => f.id === 'fe-natal'); // a Horta não vai
+  assert.equal((await pedir(natal.id)).status, 400);
+
+  await call(`/feiras/${id}/participar`, { method: 'POST', token: horta, body: { vou: false } });
+  assert.equal((await pedir(id)).status, 400); // saiu da feira
+
+  // sem entrega, sem local fixo e sem feira: não pode
+  await call('/admin/produtoras', { method: 'POST', token: adm, body: { email: 'novata@teste.com', maker: 'Novata' } });
+  const novata = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Nô', email: 'novata@teste.com', senha: '123456' } })).body.token;
+  assert.equal((await call('/produtora/perfil', { method: 'PUT', token: novata, body: { nota: '', fazEntrega: false, pontos: [] } })).status, 400);
+
+  assert.equal((await call(`/feiras/${id}`, { method: 'DELETE', token: boavista })).status, 204);
+  assert.equal(ok.body.fulfillment['Horta do Zé'].feira.id, id); // o pedido guardou a cópia
 });

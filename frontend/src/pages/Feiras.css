@@ -1,0 +1,35 @@
+.fairs-greeting { background: var(--peach); }
+.fairs-greeting .kicker { font-weight: 700; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; color: #7a4a2e; }
+.fairs-add { margin-top: 24px; }
+
+.fair-month-group { margin-top: 32px; }
+.fair-month-title { font-size: 24px; margin-bottom: 14px; }
+
+.fair { display: flex; gap: 20px; align-items: flex-start; padding: 20px 24px; }
+.fair-date {
+  flex: none; width: 76px; padding: 10px 0; border-radius: 20px; text-align: center;
+  background: var(--butter); display: flex; flex-direction: column; line-height: 1.1;
+}
+.fair.type-encontro .fair-date { background: var(--lilac); }
+.fair.type-evento .fair-date { background: var(--pink); }
+.fair-weekday, .fair-month { font-size: 13px; font-weight: 700; text-transform: uppercase; color: var(--ink-soft); }
+.fair-day { font-family: var(--font-title); font-size: 32px; }
+.fair-body { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fair-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.fair-head h3 { font-size: 22px; }
+.fair-type { display: inline-flex; align-items: center; gap: 4px; background: var(--sand); font-size: 12px; }
+.fair-type .place-icon { width: 16px; height: 16px; }
+.fair-when { font-weight: 600; }
+.fair-makers { display: flex; flex-wrap: wrap; gap: 6px; }
+.maker-chip { background: var(--sage-bg, #e9f1e7); color: #2f4a2d; text-decoration: none; font-size: 13px; }
+.maker-chip:hover { background: var(--sage); color: #2f4a2d; }
+.fair-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 4px; }
+
+.fair-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px 16px; margin-top: 20px; }
+.fair-form .wide { grid-column: 1 / -1; }
+
+@media (max-width: 520px) {
+  .fair { flex-direction: column; }
+  .fair-date { flex-direction: row; gap: 6px; width: auto; padding: 6px 14px; align-items: baseline; }
+  .fair-day { font-size: 22px; }
+}

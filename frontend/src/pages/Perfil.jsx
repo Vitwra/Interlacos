@@ -3,7 +3,7 @@ import { api } from '../api';
 import { useProducts } from '../context/ProductsContext';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AddressForm, { AddressText } from '../components/AddressForm';
-import { pickupLabel } from '../data/pickup';
+import { receiveText } from '../data/pickup';
 import FavoriteButton from '../components/FavoriteButton';
 import ProductArt from '../components/ProductArt';
 import { useAuth, initialOf } from '../context/AuthContext';
@@ -47,9 +47,7 @@ function describe(items) {
 function ReceiveText({ f }) {
   return (
     <span className="pay-receive muted small">
-      {f.tipo === 'entrega'
-        ? <>Ela entrega no seu endereço{f.taxa ? ` · taxa de ${formatBRL(f.taxa)} incluída` : ''}</>
-        : <>{pickupLabel(f.ponto.tipo)}: {f.ponto.nome} · {f.ponto.endereco}{f.ponto.quando ? ` · ${f.ponto.quando}` : ''}</>}
+      {receiveText(f)}{f.tipo === 'entrega' && f.taxa ? ` · taxa de ${formatBRL(f.taxa)} incluída` : ''}
     </span>
   );
 }

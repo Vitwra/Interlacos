@@ -10,6 +10,7 @@ import authRouter from './routes/auth.js';
 import pedidosRouter from './routes/pedidos.js';
 import contaRouter from './routes/conta.js';
 import adminRouter from './routes/admin.js';
+import feirasRouter from './routes/feiras.js';
 import produtoraRouter from './routes/produtora.js';
 
 /**
@@ -46,6 +47,7 @@ export function createApp({ dbFile = null, corsOrigin = 'http://localhost:5173',
   app.use('/api/pedidos', pedidosRouter(db));
   app.use('/api', contaRouter(db));
   app.use('/api', adminRouter(db));
+  app.use('/api/feiras', feirasRouter(db));
   app.use('/api/produtora', produtoraRouter(db));
 
   app.use(notFound);

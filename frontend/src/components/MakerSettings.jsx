@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../context/ProductsContext';
-import { PICKUP_TYPES } from '../data/pickup';
+import { Link } from 'react-router-dom';
+import { PICKUP_TYPES, fairLabel, fairWhen } from '../data/pickup';
+import PlaceIcon from './PlaceIcon';
 
-const NEW_POINT = { tipo: 'feira', nome: '', endereco: '', quando: '' };
+const NEW_POINT = { tipo: 'casa', nome: '', endereco: '', quando: '' };
 const priceText = (n) => (n ? n.toFixed(2).replace('.', ',') : '');
 const parsePrice = (t) => {
   const s = String(t).trim();
@@ -13,8 +15,17 @@ const parsePrice = (t) => {
 
 /** Aba "Entrega e retirada" da área da produtora. */
 export default function MakerSettings() {
-  const { token } = useAuth();
-  const { reload: reloadCatalog } = useProducts();
+  const { token, user } = useAuth();
+  const { reload: reloadCatalog, fairs } = useProducts();
+  const [fairError, setFairError] = useState('');
+
+  const toggleFair = async (fair, vou) => {
+    setFairError('');
+    try {
+      await api(`/feiras/${fair.id}/participar`, { method: 'POST', token, body: { vou } });
+      reloadCatalog();
+    } catch (err) { setFairError(err.message); }
+  };
   const [form, setForm] = useState(null);
   const [state, setState] = useState({ busy: false, error: '', saved: false, loadError: '' });
 
@@ -79,8 +90,11 @@ export default function MakerSettings() {
       </section>
 
       <section className="card settings-card">
-        <h2 className="admin-form-title">Locais de retirada</h2>
-        <p className="muted small">Onde o cliente pode buscar e pagar: sua casa, feiras, eventos, encontros…</p>
+        <h2 className="admin-form-title"><PlaceIcon kind="casa" /> Seus locais de retirada</h2>
+        <p className="muted small">
+          Lugares fixos onde o cliente busca e paga, combinando o horário: sua casa ou outro local que você preferir
+          (ateliê, loja parceira…). Feiras e eventos ficam na seção abaixo, com data marcada.
+        </p>
         {form.pontos.length === 0 && <p className="muted">Nenhum local cadastrado.</p>}
         {form.pontos.map((p, i) => (
           <fieldset className="point" key={p.id ?? `novo-${i}`}>
@@ -109,6 +123,33 @@ export default function MakerSettings() {
         {form.pontos.length < 8 && (
           <button type="button" className="add-dashed" onClick={() => set({ pontos: [...form.pontos, { ...NEW_POINT }] })}>+ Adicionar local</button>
         )}
+      </section>
+
+      <section className="card settings-card">
+        <h2 className="admin-form-title"><PlaceIcon kind="feira" /> Feiras e eventos</h2>
+        <p className="muted small">
+          Marque as feiras em que você vai estar. Elas aparecem no carrinho como opção de retirada naquela data,
+          sem precisar mudar seus locais. Feiras que já passaram somem sozinhas.
+        </p>
+        {fairs.length === 0 && <p className="muted">Nenhuma feira marcada.</p>}
+        <ul className="fair-toggle-list">
+          {fairs.slice(0, 12).map((f) => {
+            const going = f.produtoras.includes(user.maker);
+            return (
+              <li key={f.id} className={going ? 'is-on' : ''}>
+                <span>
+                  <b>{f.nome}</b> <span className="muted small">· {fairLabel(f.tipo)}</span><br />
+                  <span className="small">{fairWhen(f)} · {f.endereco}</span>
+                </span>
+                <button type="button" className={`btn ${going ? 'btn-added' : 'btn-soft'}`} aria-pressed={going} onClick={() => toggleFair(f, !going)}>
+                  {going ? 'Vou ✓' : 'Vou participar'}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {fairError && <p className="form-error" role="alert">{fairError}</p>}
+        <Link to="/feiras" className="more-link">Ver a agenda completa ou cadastrar uma feira →</Link>
       </section>
 
       {state.error && <p className="form-error" role="alert">{state.error}</p>}

@@ -1,8 +1,10 @@
 // Perfil de cada produtora: observação, se faz entrega (e quanto cobra) e onde dá para retirar.
 import { randomUUID } from 'node:crypto';
 import { HttpError } from './errors.js';
+import { fairsOf } from './fairs.js';
 
-export const PICKUP_TYPES = ['casa', 'feira', 'evento', 'encontro', 'outro'];
+// Locais fixos da produtora. Feiras e eventos têm agenda própria (fairs.js).
+export const PICKUP_TYPES = ['casa', 'outro'];
 const MAX_POINTS = 8;
 
 const emptyProfile = (name) => ({ name, nota: '', fazEntrega: false, taxaEntrega: 0, areaEntrega: '', pontos: [] });
@@ -46,7 +48,7 @@ export function readDelivery(body = {}) {
 }
 
 /** Valida o perfil inteiro enviado pela produtora. */
-export function readProfile(body = {}, current) {
+export function readProfile(db, body = {}, current) {
   const pontos = Array.isArray(body.pontos) ? body.pontos : [];
   if (pontos.length > MAX_POINTS) throw new HttpError(400, `Cadastre até ${MAX_POINTS} locais de retirada.`);
   const known = new Set((current?.pontos ?? []).map((p) => p.id));
@@ -65,8 +67,8 @@ export function readProfile(body = {}, current) {
       };
     }),
   };
-  if (!out.fazEntrega && out.pontos.length === 0) {
-    throw new HttpError(400, 'Ofereça entrega ou cadastre pelo menos um local de retirada.');
+  if (!out.fazEntrega && out.pontos.length === 0 && fairsOf(db, current.name).length === 0) {
+    throw new HttpError(400, 'Ofereça entrega, cadastre um local de retirada ou participe de alguma feira.');
   }
   return out;
 }

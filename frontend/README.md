@@ -17,7 +17,8 @@ npm run build    # gera a versão de produção em dist/
 |--------------|---------------------------------------------------------|
 | `/`          | Home: Sobre, Produtos, Comunidade, Contato e ajuda      |
 | `/login`     | Login e cadastro                                        |
-| `/produtos`  | Catálogo com abas (`?categoria=bolsas`) e busca         |
+| `/produtos`  | Catálogo com abas (`?categoria=bolsas`), busca e filtro por produtora (`?produtora=`) |
+| `/feiras`    | Agenda de feiras e eventos; produtoras marcam presença e cadastram feiras |
 | `/carrinho`  | Carrinho agrupado por produtora, entrega ou retirada    |
 | `/perfil`    | Pedidos, favoritos, receitas, endereços, dados          |
 | `/admin`     | Administração: produtoras e cupons (só e-mails de `ADMINS`) |

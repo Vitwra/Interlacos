@@ -32,6 +32,15 @@ export function endSession(db, token) {
   db.save();
 }
 
+/** Usuário do token, se houver um válido; senão null (para rotas públicas). */
+export function currentUser(db, req) {
+  const [scheme, token] = (req.get('authorization') || '').split(' ');
+  if (scheme !== 'Bearer' || !token) return null;
+  const session = db.data.sessions.find((s) => s.tokenHash === sha256(token));
+  if (!session || session.expiresAt < Date.now()) return null;
+  return db.data.users.find((u) => u.id === session.userId) ?? null;
+}
+
 /** Middleware: exige "Authorization: Bearer <token>" e coloca o usuário em req.user. */
 export function requireAuth(db) {
   return (req, _res, next) => {

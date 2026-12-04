@@ -127,7 +127,7 @@ export default function produtoraRouter(db) {
   // PUT /api/produtora/perfil { nota, fazEntrega, taxaEntrega, areaEntrega, pontos: [{ id?, tipo, nome, endereco, quando }] }
   router.put('/perfil', (req, res) => {
     const profile = makerProfile(db, req.maker);
-    Object.assign(profile, readProfile(req.body, profile));
+    Object.assign(profile, readProfile(db, req.body, profile));
     db.save();
     res.json(publicMaker(profile));
   });

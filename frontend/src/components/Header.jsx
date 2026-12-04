@@ -44,6 +44,7 @@ export default function Header({ showNav = true }) {
         <nav className="site-nav" aria-label="Principal">
           <Link to="/#sobre">Sobre</Link>
           <NavLink to="/produtos">Produtos</NavLink>
+          <NavLink to="/feiras">Feiras</NavLink>
           <Link to="/#comunidade">Comunidade</Link>
           <Link to="/#contato">Contato</Link>
         </nav>

@@ -2,17 +2,36 @@
 // de verdade (SQLite, PostgreSQL…) quando o projeto crescer.
 import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { PRODUCTS, MAKERS } from './data/seed.js';
+import { PRODUCTS, MAKERS, seedFairs } from './data/seed.js';
 
 const empty = () => ({ users: [], sessions: [], orders: [], products: structuredClone(PRODUCTS), makerAccounts: [], coupons: [],
-  makers: structuredClone(MAKERS) }); // makers: perfil de entrega/retirada de cada produtora
+  makers: structuredClone(MAKERS), // perfil de entrega/retirada de cada produtora
+  fairs: seedFairs() }); // feiras e eventos
+
+/**
+ * Ajusta bancos criados antes das feiras: locais do tipo feira/evento/encontro
+ * viraram a agenda de feiras; os locais fixos (casa e outro) continuam.
+ */
+function migrate(data) {
+  if (data.fairs) return data;
+  data.fairs = seedFairs();
+  for (const profile of data.makers ?? []) {
+    profile.pontos = (profile.pontos ?? []).filter((p) => ['casa', 'outro'].includes(p.tipo));
+    const seed = MAKERS.find((m) => m.name === profile.name);
+    for (const p of seed?.pontos ?? []) {
+      if (!profile.pontos.some((x) => x.id === p.id)) profile.pontos.push({ ...p });
+    }
+  }
+  return data;
+}
 
 export function createDb(file) {
   const path = file ? resolve(file) : null;
   let data;
 
   if (path && existsSync(path)) {
-    data = { ...empty(), ...JSON.parse(readFileSync(path, 'utf8')) };
+    const saved = migrate(JSON.parse(readFileSync(path, 'utf8')));
+    data = { ...empty(), ...saved };
   } else {
     data = empty();
   }

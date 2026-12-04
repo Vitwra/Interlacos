@@ -12,46 +12,49 @@ import { api } from '../api';
 import { formatBRL } from '../data/products';
 import ProductArt from '../components/ProductArt';
 import { AddressText } from '../components/AddressForm';
-import { defaultChoice, pickupLabel, validChoice } from '../data/pickup';
+import { defaultChoice, fairLabel, fairWhen, receiveText, validChoice } from '../data/pickup';
+import PlaceIcon from '../components/PlaceIcon';
 import './Carrinho.css';
 
 // O pagamento não passa pelo site: é feito direto com cada produtora, nos encontros ou na entrega.
 const STEPS = ['Carrinho', 'Entrega', 'Confirmação', 'Pronto!'];
 const YARN_SEGMENTS = ['M0 15 C80 3 150 27 233 15', 'S390 3 466 15', 'S620 27 700 15'];
 
-/** Opções de recebimento de uma produtora, dentro do grupo dela no carrinho. */
-function ReceiveChoice({ maker, name, value, onChange }) {
-  if (!maker || (!maker.fazEntrega && maker.pontos.length === 0)) {
+/** Opções de recebimento de uma produtora, separadas em: locais dela, feiras e entrega. */
+function ReceiveChoice({ maker, fairs, name, value, onChange }) {
+  if (!maker || (!maker.fazEntrega && maker.pontos.length === 0 && fairs.length === 0)) {
     return <p className="receive-none">Esta produtora ainda não informou como entrega.</p>;
   }
-  const isOn = (c) => value && value.tipo === c.tipo && (c.tipo === 'entrega' || value.pontoId === c.pontoId);
+  const same = (c) => value && value.tipo === c.tipo && value.pontoId === c.pontoId && value.feiraId === c.feiraId;
   const radio = `rec-${name}`;
+  // função (não componente) para o React não recriar o rádio a cada clique e manter o foco do teclado
+  const option = ({ key, choice, icon, title, badge, detail }) => (
+    <label key={key} className={`ship-option receive-option${same(choice) ? ' is-on' : ''}`}>
+      <input type="radio" name={radio} checked={!!same(choice)} onChange={() => onChange(choice)} />
+      <PlaceIcon kind={icon} />
+      <span>
+        <b>{title}</b> {badge && <span className={`receive-type type-${icon}`}>{badge}</span>}<br />
+        <small>{detail}</small>
+      </span>
+    </label>
+  );
+
   return (
     <fieldset className="receive">
       <legend>Como receber de {name}</legend>
-      {maker.pontos.map((p) => {
-        const c = { tipo: 'retirada', pontoId: p.id };
-        return (
-          <label key={p.id} className={`ship-option${isOn(c) ? ' is-on' : ''}`}>
-            <input type="radio" name={radio} checked={!!isOn(c)} onChange={() => onChange(c)} />
-            <span>
-              <b>Retirar: {p.nome}</b> <span className="receive-type">{pickupLabel(p.tipo)}</span><br />
-              <small>{p.endereco}{p.quando ? ` · ${p.quando}` : ''} · grátis</small>
-            </span>
-          </label>
-        );
-      })}
+      {maker.pontos.length > 0 && <p className="receive-group">Retirar com a produtora · combine o horário</p>}
+      {maker.pontos.map((p) => (
+        option({ key: p.id, choice: { tipo: 'retirada', pontoId: p.id }, icon: p.tipo, title: p.nome, badge: p.tipo === 'casa' ? 'Casa da produtora' : 'Local da produtora', detail: `${p.endereco}${p.quando ? ` · ${p.quando}` : ''} · grátis` })
+      ))}
+      {fairs.length > 0 && <p className="receive-group">Retirar numa feira ou evento · data marcada</p>}
+      {fairs.slice(0, 4).map((f) => (
+        option({ key: f.id, choice: { tipo: 'feira', feiraId: f.id }, icon: 'feira', title: f.nome, badge: fairWhen(f), detail: `${fairLabel(f.tipo)} · ${f.endereco} · grátis` })
+      ))}
       {maker.fazEntrega && (
-        <label className={`ship-option${isOn({ tipo: 'entrega' }) ? ' is-on' : ''}`}>
-          <input type="radio" name={radio} checked={!!isOn({ tipo: 'entrega' })} onChange={() => onChange({ tipo: 'entrega' })} />
-          <span>
-            <b>Ela entrega na sua casa</b><br />
-            <small>
-              {maker.taxaEntrega ? `+ ${formatBRL(maker.taxaEntrega)} pagos a ela` : 'Sem taxa'}
-              {maker.areaEntrega ? ` · atende ${maker.areaEntrega}` : ''}
-            </small>
-          </span>
-        </label>
+        <>
+          <p className="receive-group">Entrega</p>
+          {option({ choice: { tipo: 'entrega' }, icon: 'entrega', title: 'Ela entrega na sua casa', detail: `${maker.taxaEntrega ? `+ ${formatBRL(maker.taxaEntrega)} pagos a ela` : 'Sem taxa'}${maker.areaEntrega ? ` · atende ${maker.areaEntrega}` : ''}` })}
+        </>
       )}
     </fieldset>
   );
@@ -75,9 +78,7 @@ function Confirmacao({ order }) {
             <li key={maker}>
               <b>{maker}</b> · pague {formatBRL(share.valor)} a ela<br />
               <span className="muted small">
-                {f.tipo === 'entrega'
-                  ? <>Ela entrega no seu endereço{f.taxa ? ` (taxa de ${formatBRL(f.taxa)} incluída)` : ''}</>
-                  : <>Retire em: {f.ponto.nome} · {f.ponto.endereco}{f.ponto.quando ? ` · ${f.ponto.quando}` : ''}</>}
+                {receiveText(f)}{f.tipo === 'entrega' && f.taxa ? ` (taxa de ${formatBRL(f.taxa)} incluída)` : ''}
               </span>
             </li>
           );
@@ -113,7 +114,7 @@ function Steps({ current = 0 }) {
 
 export default function Carrinho() {
   const { lines, count, subtotal, setQty, clear } = useCart();
-  const { status: productsStatus, reload: reloadProducts, getMaker } = useProducts();
+  const { status: productsStatus, reload: reloadProducts, getMaker, fairsOf } = useProducts();
   const { user, token } = useAuth();
   const navigate = useNavigate();
   // Como receber de cada produtora: { [produtora]: { tipo: 'entrega' } | { tipo: 'retirada', pontoId } }
@@ -134,7 +135,8 @@ export default function Carrinho() {
   // escolha de cada produtora (a guardada, se ainda vale; senão a padrão)
   const choiceOf = (name) => {
     const m = getMaker(name);
-    return validChoice(m, choices[name]) ? choices[name] : defaultChoice(m);
+    const f = fairsOf(name);
+    return validChoice(m, f, choices[name]) ? choices[name] : defaultChoice(m, f);
   };
   const recebimento = Object.fromEntries(makerNames.map((n) => [n, choiceOf(n)]));
   const semOpcao = makerNames.filter((n) => !recebimento[n]);
@@ -246,6 +248,7 @@ export default function Carrinho() {
                   ))}
                   <ReceiveChoice
                     maker={getMaker(maker)}
+                    fairs={fairsOf(maker)}
                     name={maker}
                     value={recebimento[maker]}
                     onChange={(c) => setChoices((all) => ({ ...all, [maker]: c }))}
@@ -260,11 +263,15 @@ export default function Carrinho() {
                 {makerNames.map((n) => {
                   const c = recebimento[n];
                   const ponto = c?.tipo === 'retirada' && getMaker(n).pontos.find((p) => p.id === c.pontoId);
+                  const feira = c?.tipo === 'feira' && fairsOf(n).find((f) => f.id === c.feiraId);
                   return (
                     <li key={n}>
                       <b>{n}</b>
                       <span className="muted small">
-                        {!c ? 'sem forma de entrega' : c.tipo === 'entrega' ? 'entrega' : `retirar: ${ponto.nome}`}
+                        {!c ? 'sem forma de entrega'
+                          : c.tipo === 'entrega' ? 'entrega'
+                            : c.tipo === 'feira' ? `${feira.nome}, ${fairWhen(feira).split(' · ')[0]}`
+                              : `retirar: ${ponto.nome}`}
                       </span>
                     </li>
                   );

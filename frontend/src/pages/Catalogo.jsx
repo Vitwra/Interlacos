@@ -19,17 +19,19 @@ export default function Catalogo() {
   const [highlighted, setHighlighted] = useState(null);
 
   const category = CATEGORIES.some((c) => c.id === params.get('categoria')) ? params.get('categoria') : 'todos';
+  const maker = params.get('produtora');
   const current = CATEGORIES.find((c) => c.id === category);
 
   const list = useMemo(() => {
     const q = normalize(query.trim());
     return products.filter((p) =>
       (category === 'todos' || p.category === category) &&
+      (!maker || p.maker === maker) &&
       (!q || normalize(`${p.name} ${p.desc} ${p.maker}`).includes(q)),
     );
-  }, [products, category, query]);
+  }, [products, category, query, maker]);
 
-  const pick = (id) => setParams(id === 'todos' ? {} : { categoria: id });
+  const pick = (id) => setParams({ ...(id === 'todos' ? {} : { categoria: id }), ...(maker ? { produtora: maker } : {}) });
 
   return (
     <>
@@ -56,8 +58,13 @@ export default function Catalogo() {
       <main className="container catalog">
         <h1 className="catalog-title">{category === 'todos' ? 'Todos os produtos' : current.label}</h1>
         <p className="muted">
-          {list.length} {list.length === 1 ? 'produto' : 'produtos'} de pequenas produtoras da região
+          {list.length} {list.length === 1 ? 'produto' : 'produtos'} {maker ? <>de <b>{maker}</b></> : 'de pequenas produtoras da região'}
         </p>
+        {maker && (
+          <button type="button" className="link-btn" onClick={() => setParams(category === 'todos' ? {} : { categoria: category })}>
+            Ver produtos de todas as produtoras
+          </button>
+        )}
 
         <div className="tabs" role="tablist" aria-label="Categorias">
           {CATEGORIES.map((c) => {

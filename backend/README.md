@@ -23,7 +23,11 @@ são repassadas para cá pelo proxy do Vite.
 |--------|--------------------------|:-----:|--------------------------------------------------|
 | GET    | `/api/saude`             |       | Verifica se a API está no ar                     |
 | GET    | `/api/categorias`        |       | Lista as categorias                              |
-| GET    | `/api/produtoras`        |       | Como cada produtora entrega: `fazEntrega`, `taxaEntrega`, `areaEntrega`, `pontos` de retirada |
+| GET    | `/api/produtoras`        |       | Como cada produtora entrega: `fazEntrega`, `taxaEntrega`, `areaEntrega`, `pontos` (locais fixos) |
+| GET    | `/api/feiras`            |       | Próximas feiras e eventos (`?anteriores=1` inclui as passadas); com login, diz `podeEditar` |
+| POST   | `/api/feiras`            | produtora/admin | `{ nome, tipo: feira\|evento\|encontro, endereco, data: AAAA-MM-DD, inicio, fim, descricao? }` |
+| PUT/DELETE | `/api/feiras/:id`    | quem cadastrou/admin | Edita / apaga |
+| POST   | `/api/feiras/:id/participar` | produtora | `{ vou: true \| false }` |
 | GET    | `/api/produtos`          |       | Lista produtos (`?categoria=laticinios&busca=queijo`) |
 | GET    | `/api/produtos/:id`      |       | Um produto                                       |
 | POST   | `/api/auth/cadastro`     |       | `{ nome, email, senha }` → `{ token, usuario }`  |
@@ -33,7 +37,7 @@ são repassadas para cá pelo proxy do Vite.
 | PATCH  | `/api/auth/eu`           |  ✓    | `{ nome?, telefone? }`                           |
 | GET    | `/api/pedidos`           |  ✓    | Pedidos do usuário                               |
 | GET    | `/api/pedidos/:codigo`   |  ✓    | Um pedido                                        |
-| POST   | `/api/pedidos`           |  ✓    | `{ itens: [{ id, qtd }], recebimento: { "<produtora>": { tipo: "entrega" } \| { tipo: "retirada", pontoId } }, enderecoId?, cupom? }` |
+| POST   | `/api/pedidos`           |  ✓    | `{ itens: [{ id, qtd }], recebimento: { "<produtora>": { tipo: "entrega" } \| { tipo: "retirada", pontoId } \| { tipo: "feira", feiraId } }, enderecoId?, cupom? }` |
 | GET    | `/api/favoritos`         |  ✓    | Ids dos produtos favoritos                       |
 | PUT    | `/api/favoritos/:id`     |  ✓    | Favorita um produto                              |
 | DELETE | `/api/favoritos/:id`     |  ✓    | Desfavorita                                      |
@@ -74,14 +78,21 @@ entra com um deles ganha o link "Administração" no perfil (`/admin`), onde:
 
 ## Entrega e retirada
 
-Cada produtora diz se faz entrega (com a taxa e a área atendida) e onde dá para
-retirar: na casa dela, em feiras, eventos, encontros ou outro local (`tipo`:
-`casa`, `feira`, `evento`, `encontro`, `outro`). Precisa ter pelo menos uma opção.
-A administração já pode marcar a entrega ao cadastrar a produtora; os locais a
-própria produtora cadastra na aba "Entrega e retirada".
+Cada produtora tem três formas de o cliente receber:
 
-No pedido, o cliente escolhe por produtora: entrega (paga a taxa a ela) ou um dos
-locais de retirada. O pedido guarda uma cópia da escolha (`fulfillment`), então
+- **Locais fixos** (`pontos`): a casa dela (`casa`) ou outro lugar que ela prefira
+  (`outro`), sempre disponíveis, com horário a combinar.
+- **Feiras e eventos** (`fairs.js`): agenda com data e horário. A produtora só marca
+  "vou participar"; a feira vira opção de retirada naquela data e some quando passa.
+  Produtoras e a administração cadastram feiras; quem cadastra já participa.
+- **Entrega**: se ela faz, com taxa e área atendida.
+
+Precisa ter pelo menos uma das três. A administração já pode marcar a entrega ao
+cadastrar a produtora; o resto a própria produtora define na aba "Entrega e retirada".
+Bancos antigos são ajustados ao abrir: locais do tipo feira/evento viram a agenda.
+
+No pedido, o cliente escolhe por produtora: entrega (paga a taxa a ela), um local
+fixo ou uma feira. O pedido guarda uma cópia da escolha (`fulfillment`), então
 mudar os locais depois não altera pedidos antigos. Endereço só é pedido se alguma
 produtora for entregar.
 
@@ -131,6 +142,7 @@ src/
   uploads.js       fotos de produto (validação e disco)
   coupons.js       regras dos cupons
   makers.js        perfil de entrega/retirada de cada produtora
+  fairs.js         agenda de feiras e eventos
   data/seed.js     produtos, categorias, produtoras e frete iniciais
   routes/          produtos, auth, pedidos, conta (favoritos e endereços), produtora, admin
 test/api.test.js   testes com node:test
