@@ -13,6 +13,7 @@ function parseProdutoras(value = '') {
 
 const app = createApp({
   produtoras: parseProdutoras(process.env.PRODUTORAS),
+  admins: (process.env.ADMINS || '').split(','),
   dbFile: process.env.DB_FILE || 'data/db.json',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
 });

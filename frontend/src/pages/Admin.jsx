@@ -1,0 +1,273 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Logo } from '../components/Header';
+import Doodle from '../components/Doodle';
+import { YarnPath } from '../components/Yarn';
+import Footer from '../components/Footer';
+import { useAuth } from '../context/AuthContext';
+import { formatBRL } from '../data/products';
+import { api } from '../api';
+import './Perfil.css';
+import './Produtora.css';
+import './Admin.css';
+
+/** Carrega uma rota da API com estado de carregando/erro. */
+function useApi(path, token) {
+  const [state, setState] = useState({ status: 'loading', data: null, error: '' });
+  const load = useCallback(() => {
+    api(path, { token })
+      .then((data) => setState({ status: 'ready', data, error: '' }))
+      .catch((err) => setState({ status: 'error', data: null, error: err.message }));
+  }, [path, token]);
+  useEffect(() => { load(); }, [load]);
+  return { ...state, reload: load, setData: (fn) => setState((s) => ({ ...s, data: fn(s.data) })) };
+}
+
+function Loading({ state }) {
+  if (state.status === 'loading') return <p className="muted" role="status">Carregando…</p>;
+  return (
+    <div className="card order-empty" role="alert">
+      <p>{state.error}</p>
+      <button type="button" className="btn btn-primary" onClick={state.reload}>Tentar de novo</button>
+    </div>
+  );
+}
+
+// ---------------- produtoras ----------------
+function Produtoras() {
+  const { token } = useAuth();
+  const state = useApi('/admin/produtoras', token);
+  const [form, setForm] = useState({ email: '', maker: '' });
+  const [msg, setMsg] = useState({ error: '', ok: '' });
+  const [busy, setBusy] = useState(false);
+
+  if (state.status !== 'ready') return <Loading state={state} />;
+  const { produtoras, nomes } = state.data;
+
+  const add = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg({ error: '', ok: '' });
+    try {
+      await api('/admin/produtoras', { method: 'POST', token, body: form });
+      setMsg({ error: '', ok: `${form.email.trim().toLowerCase()} agora é de ${form.maker.trim()}. A pessoa entra (ou cria a conta) com esse e-mail.` });
+      setForm({ email: '', maker: '' });
+      state.reload();
+    } catch (err) {
+      setMsg({ error: err.message, ok: '' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (email) => {
+    setMsg({ error: '', ok: '' });
+    try {
+      await api(`/admin/produtoras/${encodeURIComponent(email)}`, { method: 'DELETE', token });
+      setMsg({ error: '', ok: `${email} não é mais produtora (a conta de cliente continua).` });
+      state.reload();
+    } catch (err) {
+      setMsg({ error: err.message, ok: '' });
+    }
+  };
+
+  return (
+    <div className="maker-list">
+      <form className="card admin-form" onSubmit={add} noValidate>
+        <h2 className="admin-form-title">Dar acesso de produtora</h2>
+        <div className="field">
+          <label htmlFor="ap-email">E-mail da pessoa</label>
+          <input id="ap-email" type="email" className="input" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="produtora@email.com" />
+        </div>
+        <div className="field">
+          <label htmlFor="ap-maker">Nome da produtora</label>
+          <input id="ap-maker" className="input" list="ap-nomes" value={form.maker} onChange={(e) => setForm({ ...form, maker: e.target.value })} placeholder="Ex.: Sítio Boa Vista" maxLength={60} />
+          <datalist id="ap-nomes">{nomes.map((n) => <option key={n} value={n} />)}</datalist>
+          <small className="muted small">Use o mesmo nome dos produtos para ela cuidar deles, ou um nome novo para começar do zero.</small>
+        </div>
+        <div className="data-actions">
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Salvando…' : 'Dar acesso'}</button>
+        </div>
+      </form>
+      {msg.error && <p className="form-error" role="alert">{msg.error}</p>}
+      {msg.ok && <p className="saved" role="status">{msg.ok}</p>}
+
+      <div className="card admin-table-wrap">
+        <table className="admin-table">
+          <thead><tr><th>Produtora</th><th>E-mail</th><th>Conta</th><th>Produtos</th><th><span className="sr-only">Ações</span></th></tr></thead>
+          <tbody>
+            {produtoras.map((p) => (
+              <tr key={p.email}>
+                <td><b>{p.maker}</b></td>
+                <td>{p.email}</td>
+                <td>{p.temConta ? 'Criada' : <span className="muted">Ainda não entrou</span>}</td>
+                <td>{p.produtos}</td>
+                <td>
+                  {p.origem === 'env'
+                    ? <span className="muted small" title="Definida no .env do servidor">fixa (.env)</span>
+                    : <button type="button" className="link-btn danger" onClick={() => remove(p.email)}>Tirar acesso</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- cupons ----------------
+const EMPTY_COUPON = { codigo: '', tipo: 'percentual', valor: '', minimo: '' };
+const num = (t) => Number(String(t).replace(',', '.'));
+
+function Cupons() {
+  const { token } = useAuth();
+  const state = useApi('/admin/cupons', token);
+  const [form, setForm] = useState(EMPTY_COUPON);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (state.status !== 'ready') return <Loading state={state} />;
+  const coupons = state.data;
+
+  const create = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const c = await api('/admin/cupons', {
+        method: 'POST', token,
+        body: { codigo: form.codigo, tipo: form.tipo, valor: num(form.valor), minimo: form.minimo === '' ? 0 : num(form.minimo) },
+      });
+      state.setData((list) => [...list, c]);
+      setForm(EMPTY_COUPON);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const update = async (codigo, body) => {
+    setError('');
+    try {
+      const c = await api(`/admin/cupons/${encodeURIComponent(codigo)}`, { method: 'PUT', token, body });
+      state.setData((list) => list.map((x) => (x.codigo === codigo ? c : x)));
+    } catch (err) { setError(err.message); }
+  };
+
+  const remove = async (codigo) => {
+    setError('');
+    try {
+      await api(`/admin/cupons/${encodeURIComponent(codigo)}`, { method: 'DELETE', token });
+      state.setData((list) => list.filter((x) => x.codigo !== codigo));
+    } catch (err) { setError(err.message); }
+  };
+
+  return (
+    <div className="maker-list">
+      <form className="card admin-form" onSubmit={create} noValidate>
+        <h2 className="admin-form-title">Novo cupom</h2>
+        <div className="field">
+          <label htmlFor="ac-cod">Código</label>
+          <input id="ac-cod" className="input" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value.toUpperCase().replace(/\s/g, '') })} placeholder="BEMVINDO10" maxLength={20} />
+        </div>
+        <fieldset className="field admin-radio">
+          <legend>Tipo</legend>
+          <label><input type="radio" name="tipo" checked={form.tipo === 'percentual'} onChange={() => setForm({ ...form, tipo: 'percentual' })} /> % do subtotal</label>
+          <label><input type="radio" name="tipo" checked={form.tipo === 'valor'} onChange={() => setForm({ ...form, tipo: 'valor' })} /> Valor em R$</label>
+        </fieldset>
+        <div className="field">
+          <label htmlFor="ac-val">{form.tipo === 'percentual' ? 'Desconto (%)' : 'Desconto (R$)'}</label>
+          <input id="ac-val" className="input" inputMode="decimal" value={form.valor} onChange={(e) => setForm({ ...form, valor: e.target.value })} placeholder={form.tipo === 'percentual' ? '10' : '15,00'} />
+        </div>
+        <div className="field">
+          <label htmlFor="ac-min">Compra mínima (R$, opcional)</label>
+          <input id="ac-min" className="input" inputMode="decimal" value={form.minimo} onChange={(e) => setForm({ ...form, minimo: e.target.value })} placeholder="0" />
+        </div>
+        <div className="data-actions">
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Criando…' : 'Criar cupom'}</button>
+        </div>
+      </form>
+      {error && <p className="form-error" role="alert">{error}</p>}
+
+      {coupons.length === 0 ? (
+        <p className="muted">Nenhum cupom ainda.</p>
+      ) : (
+        <div className="card admin-table-wrap">
+          <table className="admin-table">
+            <thead><tr><th>Código</th><th>Desconto</th><th>Mínimo</th><th>Usos</th><th>Situação</th><th><span className="sr-only">Ações</span></th></tr></thead>
+            <tbody>
+              {coupons.map((c) => (
+                <tr key={c.codigo} className={c.ativo ? '' : 'is-off'}>
+                  <td><b>{c.codigo}</b></td>
+                  <td>{c.tipo === 'percentual' ? `${c.valor}%` : formatBRL(c.valor)}</td>
+                  <td>{c.minimo ? formatBRL(c.minimo) : '—'}</td>
+                  <td>{c.usos}</td>
+                  <td><span className="chip" style={{ background: c.ativo ? 'var(--sage)' : 'var(--line-soft)' }}>{c.ativo ? 'Ativo' : 'Pausado'}</span></td>
+                  <td className="admin-actions">
+                    <button type="button" className="link-btn" onClick={() => update(c.codigo, { ativo: !c.ativo })}>{c.ativo ? 'Pausar' : 'Ativar'}</button>
+                    <button type="button" className="link-btn danger" onClick={() => remove(c.codigo)}>Apagar</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const TABS = [['produtoras', 'Produtoras', Produtoras], ['cupons', 'Cupons', Cupons]];
+
+export default function Admin() {
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  if (!user.admin) return <Navigate to="/perfil" replace />;
+
+  const tab = TABS.find(([id]) => id === params.get('aba')) ?? TABS[0];
+  const Panel = tab[2];
+
+  return (
+    <>
+      <header className="site-header container">
+        <Logo />
+        <nav className="header-actions" aria-label="Atalhos">
+          <Link to="/produtos" className="btn btn-ghost">Ver a loja</Link>
+          <Link to="/perfil" className="btn btn-primary">Meu perfil</Link>
+        </nav>
+      </header>
+      <main className="container profile">
+        <section className="greeting admin-greeting">
+          <svg className="greeting-yarn" viewBox="0 0 1200 200" preserveAspectRatio="none" aria-hidden="true">
+            <YarnPath color="butter" width={10} shine={false} d="M620 210 C700 120 820 190 900 110 S1040 20 1210 60" />
+          </svg>
+          <div className="greeting-text">
+            <p className="kicker">Administração</p>
+            <h1>Interlaços</h1>
+            <p className="muted">Quem vende na loja e os cupons de desconto.</p>
+          </div>
+          <Doodle kind="yarn" size={100} className="greeting-cow" />
+        </section>
+
+        <div className="maker-tabs" role="tablist" aria-label="Administração">
+          {TABS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab[0] === id}
+              className={`maker-tab${tab[0] === id ? ' is-active' : ''}`}
+              onClick={() => setParams(id === 'produtoras' ? {} : { aba: id }, { replace: true })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <Panel />
+      </main>
+      <Footer />
+    </>
+  );
+}

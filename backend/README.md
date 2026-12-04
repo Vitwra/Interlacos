@@ -49,6 +49,11 @@ são repassadas para cá pelo proxy do Vite.
 | PUT    | `/api/produtora/produtos/:id/foto` | produtora | Corpo = o arquivo (`Content-Type: image/jpeg`, `png` ou `webp`, até 2 MB) |
 | DELETE | `/api/produtora/produtos/:id/foto` | produtora | Tira a foto (volta o desenho)                 |
 | GET    | `/api/uploads/:arquivo`  |       | As fotos enviadas                                |
+| POST   | `/api/cupons/validar`    |       | `{ codigo, subtotal }` → `{ codigo, desconto, descricao }` (prévia) |
+| GET/POST | `/api/admin/produtoras` | admin | Lista / dá acesso de produtora `{ email, maker }` |
+| DELETE | `/api/admin/produtoras/:email` | admin | Tira o acesso (só as cadastradas pelo site)   |
+| GET/POST | `/api/admin/cupons`    | admin | Lista / cria `{ codigo, tipo: "percentual" \| "valor", valor, minimo? }` |
+| PUT/DELETE | `/api/admin/cupons/:codigo` | admin | Altera (ex.: `{ ativo: false }`) / apaga   |
 
 As rotas de endereço devolvem a lista inteira atualizada. `GET /api/auth/eu` também
 traz `favorites`, `addresses`, `role` (`cliente` ou `produtora`) e `maker`.
@@ -56,9 +61,20 @@ traz `favorites`, `addresses`, `role` (`cliente` ou `produtora`) e `maker`.
 Rotas com login esperam o cabeçalho `Authorization: Bearer <token>`.
 Erros voltam como `{ "erro": "mensagem" }`.
 
+## Administração
+
+`ADMINS` no `.env` lista os e-mails da administração (separados por vírgula). Quem
+entra com um deles ganha o link "Administração" no perfil (`/admin`), onde:
+
+- dá e tira acesso de produtora pelo site (sem mexer no `.env`);
+- cria, pausa e apaga cupons. O pedido aceita `cupom` e recalcula o desconto no
+  servidor; a prévia do carrinho não vale sozinha. O desconto sai do total do
+  cliente; a produtora continua vendo o valor cheio dos itens dela.
+
 ## Contas de produtora
 
-Defina no `.env` quais e-mails são de produtora e de qual produtora (o nome igual ao
+Além das cadastradas pela administração, dá para fixar produtoras no `.env`
+(essas não podem ser removidas pelo site). Defina quais e-mails são de produtora e de qual produtora (o nome igual ao
 dos produtos):
 
 ```
@@ -89,8 +105,9 @@ src/
   auth.js          senhas (scrypt), sessões e o middleware de login
   orders.js        andamento do pedido (por produtora)
   uploads.js       fotos de produto (validação e disco)
+  coupons.js       regras dos cupons
   data/seed.js     produtos, categorias, produtoras e frete iniciais
-  routes/          produtos, auth, pedidos, conta (favoritos e endereços), produtora
+  routes/          produtos, auth, pedidos, conta (favoritos e endereços), produtora, admin
 test/api.test.js   testes com node:test
 ```
 

@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from '
 import { dirname, resolve } from 'node:path';
 import { PRODUCTS } from './data/seed.js';
 
-const empty = () => ({ users: [], sessions: [], orders: [], products: structuredClone(PRODUCTS) });
+const empty = () => ({ users: [], sessions: [], orders: [], products: structuredClone(PRODUCTS), makerAccounts: [], coupons: [] });
 
 export function createDb(file) {
   const path = file ? resolve(file) : null;

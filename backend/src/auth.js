@@ -57,7 +57,18 @@ export function requireAuth(db) {
 export function publicUser(db, user) {
   const { id, name, email, phone, createdAt, favorites = [], addresses = [] } = user;
   const maker = db.makerOf(email);
-  return { id, name, email, phone, createdAt, favorites, addresses, role: maker ? 'produtora' : 'cliente', maker };
+  return {
+    id, name, email, phone, createdAt, favorites, addresses,
+    role: maker ? 'produtora' : 'cliente', maker, admin: db.isAdmin(email),
+  };
+}
+
+/** Middleware: só administração. Use depois de requireAuth. */
+export function requireAdmin(db) {
+  return (req, _res, next) => {
+    if (!db.isAdmin(req.user.email)) throw new HttpError(403, 'Esta área é só para a administração.');
+    next();
+  };
 }
 
 /** Middleware: só deixa passar contas de produtora. Use depois de requireAuth. */

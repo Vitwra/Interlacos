@@ -3,6 +3,7 @@ import { HttpError } from '../errors.js';
 import { requireAuth } from '../auth.js';
 import { SHIPPING } from '../data/seed.js';
 import { toCustomerOrder as toPublicOrder } from '../orders.js';
+import { applyCoupon } from '../coupons.js';
 
 export default function pedidosRouter(db) {
   const router = Router();
@@ -47,8 +48,12 @@ export default function pedidosRouter(db) {
 
     const subtotal = lines.reduce((sum, l) => sum + l.product.price * l.qtd, 0);
     const shipping = SHIPPING[entrega].price;
+    // cupom: confere de novo aqui; o desconto da prévia no carrinho não vale nada sozinho
+    const cupom = req.body.cupom ? applyCoupon(db, req.body.cupom, subtotal) : null;
+    const discount = cupom?.desconto ?? 0;
 
     lines.forEach((l) => { l.product.stock -= l.qtd; });
+    if (cupom) cupom.coupon.usos += 1;
 
     const order = {
       code: `#${1000 + db.data.orders.length + 1}`,
@@ -60,7 +65,9 @@ export default function pedidosRouter(db) {
       address, // cópia: se o endereço mudar depois, o pedido guarda o original
       subtotal,
       shipping,
-      total: subtotal + shipping,
+      coupon: cupom ? { codigo: cupom.coupon.codigo, desconto: discount } : null,
+      discount,
+      total: Math.round((subtotal - discount + shipping) * 100) / 100,
       status: 1,
       makerStatus: Object.fromEntries(lines.map((l) => [l.product.maker, 1])),
       createdAt: new Date().toISOString(),

@@ -92,8 +92,6 @@
 .address-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .address-head h3 { font-size: 20px; }
 .address-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; }
-.link-btn { border: 0; background: none; padding: 0; cursor: pointer; color: var(--brown); font-weight: 700; text-decoration: underline; }
-.link-btn.danger { color: var(--wine); }
 .address-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 16px; }
 .address-form .wide { grid-column: 1 / -1; }
 .check { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }

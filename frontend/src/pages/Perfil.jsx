@@ -355,6 +355,12 @@ export default function Perfil() {
                 Área da produtora
               </Link>
             )}
+            {user.admin && (
+              <Link to="/admin" className="menu-item maker-link">
+                <span className="dot" style={{ background: 'var(--brown)' }} />
+                Administração
+              </Link>
+            )}
             <button type="button" className="menu-item logout" onClick={handleLogout}>Sair</button>
           </nav>
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Header';
 import Doodle from '../components/Doodle';
@@ -31,6 +31,7 @@ function Confirmacao({ order }) {
       <p className="muted">
         {order.items.reduce((n, i) => n + i.qtd, 0)} {order.items.length === 1 && order.items[0].qtd === 1 ? 'item' : 'itens'} ·{' '}
         {SHIPPING[order.delivery].label} · total de <b>{formatBRL(order.total)}</b>
+        {order.discount > 0 && <> (com {formatBRL(order.discount)} de desconto do cupom {order.coupon.codigo})</>}
       </p>
       {order.address && <p className="muted small">Entrega em: <AddressText address={order.address} /></p>}
       <p className="muted">As produtoras vão confirmar a entrega com você. Acompanhe tudo em “Meus pedidos”.</p>
@@ -74,8 +75,34 @@ export default function Carrinho() {
   const needsAddress = user && ship === 'entrega' && !chosenAddress;
   const [coupon, setCoupon] = useState('');
   const [couponMsg, setCouponMsg] = useState('');
+  // applied: { codigo, desconto, descricao } — prévia vinda da API; o pedido recalcula no servidor
+  const [applied, setApplied] = useState(null);
+  const [couponBusy, setCouponBusy] = useState(false);
 
   const frete = count > 0 ? SHIPPING[ship].price : 0;
+  const desconto = applied?.desconto ?? 0;
+
+  const checkCoupon = async (codigo) => {
+    setCouponBusy(true);
+    try {
+      const result = await api('/cupons/validar', { method: 'POST', body: { codigo, subtotal } });
+      setApplied(result);
+      setCouponMsg('');
+    } catch (err) {
+      setApplied(null);
+      setCouponMsg(err.message);
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  // Mudou o carrinho? Confere o cupom de novo (percentual e valor mínimo dependem do subtotal).
+  const lastSubtotal = useRef(subtotal);
+  useEffect(() => {
+    if (lastSubtotal.current === subtotal) return;
+    lastSubtotal.current = subtotal;
+    if (applied && subtotal > 0) checkCoupon(applied.codigo);
+  }, [subtotal]); // eslint-disable-line react-hooks/exhaustive-deps
   const makers = [...new Set(lines.map((l) => l.product.maker))];
 
   const finish = async () => {
@@ -92,9 +119,12 @@ export default function Carrinho() {
           itens: lines.map((l) => ({ id: l.product.id, qtd: l.qty })),
           entrega: ship,
           ...(ship === 'entrega' ? { enderecoId: chosenAddress?.id } : {}),
+          ...(applied ? { cupom: applied.codigo } : {}),
         },
       });
       clear();
+      setApplied(null);
+      setCoupon('');
       reloadProducts(); // o estoque mudou
       setCheckout({ busy: false, error: '', order });
     } catch (err) {
@@ -185,20 +215,32 @@ export default function Carrinho() {
                 )
               )}
 
-              <form
-                className="coupon"
-                onSubmit={(e) => { e.preventDefault(); setCouponMsg(coupon.trim() ? 'Cupom inválido ou expirado.' : ''); }}
-              >
-                <label htmlFor="cupom" className="sr-only">Cupom de desconto</label>
-                <input id="cupom" className="input" placeholder="Cupom de desconto" value={coupon} onChange={(e) => setCoupon(e.target.value)} />
-                <button type="submit" className="btn btn-soft">Aplicar</button>
-              </form>
-              {couponMsg && <p className="coupon-msg">{couponMsg}</p>}
+              {applied ? (
+                <div className="coupon-applied" role="status">
+                  <span><b>{applied.codigo}</b> · {applied.descricao}</span>
+                  <button type="button" className="link-btn" onClick={() => { setApplied(null); setCoupon(''); }}>Remover</button>
+                </div>
+              ) : (
+                <form
+                  className="coupon"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (coupon.trim()) checkCoupon(coupon.trim());
+                    else setCouponMsg('Digite o código do cupom.');
+                  }}
+                >
+                  <label htmlFor="cupom" className="sr-only">Cupom de desconto</label>
+                  <input id="cupom" className="input" placeholder="Cupom de desconto" value={coupon} onChange={(e) => setCoupon(e.target.value)} autoCapitalize="characters" />
+                  <button type="submit" className="btn btn-soft" disabled={couponBusy}>{couponBusy ? '…' : 'Aplicar'}</button>
+                </form>
+              )}
+              {couponMsg && <p className="coupon-msg" role="alert">{couponMsg}</p>}
 
               <dl className="totals">
                 <dt>Subtotal ({count} {count === 1 ? 'item' : 'itens'})</dt><dd>{formatBRL(subtotal)}</dd>
+                {desconto > 0 && <><dt>Desconto ({applied.codigo})</dt><dd className="discount">− {formatBRL(desconto)}</dd></>}
                 <dt>Frete</dt><dd>{frete ? formatBRL(frete) : 'Grátis'}</dd>
-                <dt className="grand">Total</dt><dd className="grand">{formatBRL(subtotal + frete)}</dd>
+                <dt className="grand">Total</dt><dd className="grand">{formatBRL(subtotal - desconto + frete)}</dd>
               </dl>
               {checkout.error && <p className="form-error" role="alert">{checkout.error}</p>}
               <button

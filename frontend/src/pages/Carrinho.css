@@ -87,3 +87,6 @@
 
 .ship-address-empty { background: var(--butter-bg, #FBF3D6); padding: 12px 14px; border-radius: 16px; font-size: 15px; }
 .summary select.input { border-radius: 16px; padding: 12px 14px; }
+
+.coupon-applied { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 16px; background: var(--sage); font-size: 15px; }
+.totals .discount { color: #2f4a2d; font-weight: 700; }

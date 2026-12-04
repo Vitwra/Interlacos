@@ -10,7 +10,7 @@ let base;
 const uploadsDir = mkdtempSync(join(tmpdir(), 'interlacos-test-'));
 
 before(async () => {
-  server = createApp({ produtoras: { 'boavista@teste.com': 'Sítio Boa Vista' }, uploadsDir }).listen(0); // banco em memória, porta livre
+  server = createApp({ produtoras: { 'boavista@teste.com': 'Sítio Boa Vista' }, admins: ['adm@teste.com'], uploadsDir }).listen(0); // banco em memória, porta livre
   await new Promise((r) => server.once('listening', r));
   base = `http://localhost:${server.address().port}/api`;
 });
@@ -231,4 +231,56 @@ test('foto do produto', async () => {
 
   const removed = await (await send('/produtora/produtos/l1/foto', undefined, undefined, 'DELETE')).json();
   assert.equal(removed.photo, undefined);
+});
+
+test('administração: produtoras e cupons', async () => {
+  const adm = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Adm', email: 'adm@teste.com', senha: '123456' } })).body;
+  assert.equal(adm.usuario.admin, true);
+  const token = adm.token;
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Gil', email: 'gil@teste.com', senha: '123456' } })).body.token;
+  assert.equal((await call('/admin/cupons', { token: cliente })).status, 403);
+
+  // produtora cadastrada pelo site
+  const lista = (await call('/admin/produtoras', { token })).body;
+  assert.ok(lista.produtoras.some((p) => p.email === 'boavista@teste.com' && p.origem === 'env'));
+  assert.ok(lista.nomes.includes('Horta do Zé'));
+  assert.equal((await call('/admin/produtoras', { method: 'POST', token, body: { email: 'boavista@teste.com', maker: 'Outra' } })).status, 409);
+  assert.equal((await call('/admin/produtoras', { method: 'POST', token, body: { email: 'Horta@Teste.com', maker: 'Horta do Zé' } })).status, 201);
+  const horta = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Zé', email: 'horta@teste.com', senha: '123456' } })).body;
+  assert.equal(horta.usuario.role, 'produtora');
+  assert.equal((await call('/produtora/produtos', { token: horta.token })).body.length, 2);
+  assert.equal((await call(`/admin/produtoras/${encodeURIComponent('boavista@teste.com')}`, { method: 'DELETE', token })).status, 409);
+  assert.equal((await call(`/admin/produtoras/${encodeURIComponent('horta@teste.com')}`, { method: 'DELETE', token })).status, 204);
+  assert.equal((await call('/auth/eu', { token: horta.token })).body.role, 'cliente');
+
+  // cupons
+  assert.equal((await call('/admin/cupons', { method: 'POST', token, body: { codigo: 'a b', tipo: 'percentual', valor: 10 } })).status, 400);
+  assert.equal((await call('/admin/cupons', { method: 'POST', token, body: { codigo: 'ROCA', tipo: 'percentual', valor: 95 } })).status, 400);
+  assert.equal((await call('/admin/cupons', { method: 'POST', token, body: { codigo: 'roca10', tipo: 'percentual', valor: 10, minimo: 50 } })).status, 201);
+  assert.equal((await call('/admin/cupons', { method: 'POST', token, body: { codigo: 'ROCA10', tipo: 'valor', valor: 5 } })).status, 409);
+  await call('/admin/cupons', { method: 'POST', token, body: { codigo: 'MENOS500', tipo: 'valor', valor: 500 } });
+
+  assert.equal((await call('/cupons/validar', { method: 'POST', body: { codigo: 'roca10', subtotal: 40 } })).status, 400); // abaixo do mínimo
+  const prev = await call('/cupons/validar', { method: 'POST', body: { codigo: ' roca10 ', subtotal: 120 } });
+  assert.deepEqual(prev.body, { codigo: 'ROCA10', desconto: 12, descricao: '10% de desconto' });
+  assert.equal((await call('/cupons/validar', { method: 'POST', body: { codigo: 'NADA', subtotal: 120 } })).body.erro, 'Cupom inválido ou expirado.');
+
+  const pedido = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 5 }], entrega: 'retirada', cupom: 'ROCA10' } });
+  assert.equal(pedido.status, 201);
+  assert.equal(pedido.body.subtotal, 60);
+  assert.equal(pedido.body.discount, 6);
+  assert.equal(pedido.body.total, 54);
+  assert.equal((await call('/admin/cupons', { token })).body.find((c) => c.codigo === 'ROCA10').usos, 1);
+
+  // desconto nunca passa do subtotal
+  const grande = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], entrega: 'entrega', enderecoId: 'x', cupom: 'MENOS500' } });
+  assert.equal(grande.status, 400); // sem endereço
+  const ok = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], entrega: 'retirada', cupom: 'MENOS500' } });
+  assert.equal(ok.body.total, 0);
+
+  // pausado não vale mais; cupom inválido não cria pedido
+  await call('/admin/cupons/roca10', { method: 'PUT', token, body: { ativo: false } });
+  const recusado = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], entrega: 'retirada', cupom: 'ROCA10' } });
+  assert.equal(recusado.status, 400);
+  assert.equal((await call('/admin/cupons/MENOS500', { method: 'DELETE', token })).status, 204);
 });

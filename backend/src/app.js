@@ -9,20 +9,26 @@ import produtosRouter from './routes/produtos.js';
 import authRouter from './routes/auth.js';
 import pedidosRouter from './routes/pedidos.js';
 import contaRouter from './routes/conta.js';
+import adminRouter from './routes/admin.js';
 import produtoraRouter from './routes/produtora.js';
 
 /**
  * Monta o app. Recebe as opções para os testes poderem usar um banco em memória.
  * @param {{ dbFile?: string|null, corsOrigin?: string, produtoras?: Record<string, string> }} options
  *   produtoras: e-mail → nome da produtora (como aparece nos produtos)
+ *   admins: e-mails com acesso à administração
  *   uploadsDir: pasta das fotos (padrão: "uploads" ao lado do db.json; nos testes, uma pasta temporária)
  */
-export function createApp({ dbFile = null, corsOrigin = 'http://localhost:5173', produtoras = {}, uploadsDir } = {}) {
+export function createApp({ dbFile = null, corsOrigin = 'http://localhost:5173', produtoras = {}, admins = [], uploadsDir } = {}) {
   const db = createDb(dbFile);
   const dir = uploadsDir ?? (dbFile ? join(dirname(resolve(dbFile)), 'uploads') : join(tmpdir(), `interlacos-test-${process.pid}`));
   db.photos = createPhotoStore(dir);
   const makers = Object.fromEntries(Object.entries(produtoras).map(([email, maker]) => [email.trim().toLowerCase(), maker.trim()]));
-  db.makerOf = (email) => makers[email] ?? null;
+  // Produtoras do .env (fixas) + as cadastradas pela administração (db.data.makerAccounts)
+  db.envMakers = makers;
+  db.makerOf = (email) => makers[email] ?? db.data.makerAccounts.find((m) => m.email === email)?.maker ?? null;
+  const adminSet = new Set(admins.map((e) => e.trim().toLowerCase()).filter(Boolean));
+  db.isAdmin = (email) => adminSet.has(email);
   const app = express();
 
   app.use(cors({ origin: corsOrigin.split(',').map((s) => s.trim()) }));
@@ -39,6 +45,7 @@ export function createApp({ dbFile = null, corsOrigin = 'http://localhost:5173',
   app.use('/api/auth', authRouter(db));
   app.use('/api/pedidos', pedidosRouter(db));
   app.use('/api', contaRouter(db));
+  app.use('/api', adminRouter(db));
   app.use('/api/produtora', produtoraRouter(db));
 
   app.use(notFound);
