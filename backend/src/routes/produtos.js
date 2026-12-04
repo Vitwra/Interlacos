@@ -1,21 +1,25 @@
 import { Router } from 'express';
-import { CATEGORIES, MAKERS } from '../data/seed.js';
+import { CATEGORIES } from '../data/seed.js';
+import { allMakers, publicMaker } from '../makers.js';
 import { HttpError } from '../errors.js';
 
 const craftIds = CATEGORIES.filter((c) => c.craft).map((c) => c.id);
-const noteOf = (maker) => MAKERS.find((m) => m.name === maker)?.note ?? null;
 
-/** Formato que o front-end usa (mesmo de src/data/products.js). */
+/** Formato que o front-end usa. Entrega e retirada vêm de GET /api/produtoras. */
 export const toPublicProduct = (p) => ({
   ...p,
   tag: craftIds.includes(p.category) ? 'Feito à mão' : 'Da roça',
-  makerNote: noteOf(p.maker),
 });
 
 const normalize = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 export default function produtosRouter(db) {
   const router = Router();
+
+  // GET /api/produtoras → como cada produtora entrega e onde dá para retirar
+  router.get('/produtoras', (_req, res) => {
+    res.json(allMakers(db).map(publicMaker));
+  });
 
   router.get('/categorias', (_req, res) => {
     res.json(CATEGORIES.map(({ id, label }) => ({ id, label })));

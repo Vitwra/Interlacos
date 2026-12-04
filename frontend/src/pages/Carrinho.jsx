@@ -12,16 +12,50 @@ import { api } from '../api';
 import { formatBRL } from '../data/products';
 import ProductArt from '../components/ProductArt';
 import { AddressText } from '../components/AddressForm';
+import { defaultChoice, pickupLabel, validChoice } from '../data/pickup';
 import './Carrinho.css';
-
-const SHIPPING = {
-  entrega: { label: 'Entrega na região', detail: 'R$ 8,00 · em até 2 dias', price: 8 },
-  retirada: { label: 'Retirar no encontro semanal', detail: 'Grátis · sábado de manhã', price: 0 },
-};
 
 // O pagamento não passa pelo site: é feito direto com cada produtora, nos encontros ou na entrega.
 const STEPS = ['Carrinho', 'Entrega', 'Confirmação', 'Pronto!'];
 const YARN_SEGMENTS = ['M0 15 C80 3 150 27 233 15', 'S390 3 466 15', 'S620 27 700 15'];
+
+/** Opções de recebimento de uma produtora, dentro do grupo dela no carrinho. */
+function ReceiveChoice({ maker, name, value, onChange }) {
+  if (!maker || (!maker.fazEntrega && maker.pontos.length === 0)) {
+    return <p className="receive-none">Esta produtora ainda não informou como entrega.</p>;
+  }
+  const isOn = (c) => value && value.tipo === c.tipo && (c.tipo === 'entrega' || value.pontoId === c.pontoId);
+  const radio = `rec-${name}`;
+  return (
+    <fieldset className="receive">
+      <legend>Como receber de {name}</legend>
+      {maker.pontos.map((p) => {
+        const c = { tipo: 'retirada', pontoId: p.id };
+        return (
+          <label key={p.id} className={`ship-option${isOn(c) ? ' is-on' : ''}`}>
+            <input type="radio" name={radio} checked={!!isOn(c)} onChange={() => onChange(c)} />
+            <span>
+              <b>Retirar: {p.nome}</b> <span className="receive-type">{pickupLabel(p.tipo)}</span><br />
+              <small>{p.endereco}{p.quando ? ` · ${p.quando}` : ''} · grátis</small>
+            </span>
+          </label>
+        );
+      })}
+      {maker.fazEntrega && (
+        <label className={`ship-option${isOn({ tipo: 'entrega' }) ? ' is-on' : ''}`}>
+          <input type="radio" name={radio} checked={!!isOn({ tipo: 'entrega' })} onChange={() => onChange({ tipo: 'entrega' })} />
+          <span>
+            <b>Ela entrega na sua casa</b><br />
+            <small>
+              {maker.taxaEntrega ? `+ ${formatBRL(maker.taxaEntrega)} pagos a ela` : 'Sem taxa'}
+              {maker.areaEntrega ? ` · atende ${maker.areaEntrega}` : ''}
+            </small>
+          </span>
+        </label>
+      )}
+    </fieldset>
+  );
+}
 
 /** Tela depois que o pedido foi criado. */
 function Confirmacao({ order }) {
@@ -30,15 +64,27 @@ function Confirmacao({ order }) {
       <Doodle kind="cowHappy" size={130} />
       <p className="empty-title">Pedido {order.code} recebido!</p>
       <p className="muted">
-        {order.items.reduce((n, i) => n + i.qtd, 0)} {order.items.length === 1 && order.items[0].qtd === 1 ? 'item' : 'itens'} ·{' '}
-        {SHIPPING[order.delivery].label} · total de <b>{formatBRL(order.total)}</b>
+        {order.items.reduce((n, i) => n + i.qtd, 0)} {order.items.length === 1 && order.items[0].qtd === 1 ? 'item' : 'itens'} ·
+        total de <b>{formatBRL(order.total)}</b>
         {order.discount > 0 && <> (com {formatBRL(order.discount)} de desconto do cupom {order.coupon.codigo})</>}
       </p>
-      {order.address && <p className="muted small">Entrega em: <AddressText address={order.address} /></p>}
-      <p className="muted">
-        As produtoras vão confirmar com você. O pagamento de <b>{formatBRL(order.total)}</b> é feito direto
-        com elas, {order.delivery === 'retirada' ? 'no encontro semanal' : 'na entrega'}. Acompanhe tudo em “Meus pedidos”.
-      </p>
+      <ul className="done-list">
+        {Object.entries(order.porProdutora).map(([maker, share]) => {
+          const f = order.fulfillment[maker];
+          return (
+            <li key={maker}>
+              <b>{maker}</b> · pague {formatBRL(share.valor)} a ela<br />
+              <span className="muted small">
+                {f.tipo === 'entrega'
+                  ? <>Ela entrega no seu endereço{f.taxa ? ` (taxa de ${formatBRL(f.taxa)} incluída)` : ''}</>
+                  : <>Retire em: {f.ponto.nome} · {f.ponto.endereco}{f.ponto.quando ? ` · ${f.ponto.quando}` : ''}</>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {order.address && <p className="muted small">Endereço da entrega: <AddressText address={order.address} /></p>}
+      <p className="muted">O pagamento é feito direto com cada produtora, na retirada ou na entrega. Acompanhe tudo em “Meus pedidos”.</p>
       <div className="cart-done-actions">
         <Link to="/perfil" className="btn btn-primary btn-lg">Ver meus pedidos</Link>
         <Link to="/produtos" className="btn btn-ghost btn-lg">Continuar comprando</Link>
@@ -67,23 +113,34 @@ function Steps({ current = 0 }) {
 
 export default function Carrinho() {
   const { lines, count, subtotal, setQty, clear } = useCart();
-  const { status: productsStatus, reload: reloadProducts } = useProducts();
+  const { status: productsStatus, reload: reloadProducts, getMaker } = useProducts();
   const { user, token } = useAuth();
   const navigate = useNavigate();
-  const [ship, setShip] = useState('entrega');
+  // Como receber de cada produtora: { [produtora]: { tipo: 'entrega' } | { tipo: 'retirada', pontoId } }
+  const [choices, setChoices] = useState({});
   const [checkout, setCheckout] = useState({ busy: false, error: '', order: null });
   const addresses = user?.addresses ?? [];
   const [addressId, setAddressId] = useState(null);
   // Sem escolha feita (ou se o escolhido foi apagado), usa o principal.
   const chosenAddress = addresses.find((a) => a.id === addressId) ?? addresses.find((a) => a.principal) ?? addresses[0];
-  const needsAddress = user && ship === 'entrega' && !chosenAddress;
+
   const [coupon, setCoupon] = useState('');
   const [couponMsg, setCouponMsg] = useState('');
   // applied: { codigo, desconto, descricao } — prévia vinda da API; o pedido recalcula no servidor
   const [applied, setApplied] = useState(null);
   const [couponBusy, setCouponBusy] = useState(false);
 
-  const frete = count > 0 ? SHIPPING[ship].price : 0;
+  const makerNames = [...new Set(lines.map((l) => l.product.maker))];
+  // escolha de cada produtora (a guardada, se ainda vale; senão a padrão)
+  const choiceOf = (name) => {
+    const m = getMaker(name);
+    return validChoice(m, choices[name]) ? choices[name] : defaultChoice(m);
+  };
+  const recebimento = Object.fromEntries(makerNames.map((n) => [n, choiceOf(n)]));
+  const semOpcao = makerNames.filter((n) => !recebimento[n]);
+  const anyDelivery = makerNames.some((n) => recebimento[n]?.tipo === 'entrega');
+  const frete = makerNames.reduce((sum, n) => sum + (recebimento[n]?.tipo === 'entrega' ? getMaker(n).taxaEntrega : 0), 0);
+  const needsAddress = user && anyDelivery && !chosenAddress;
   const desconto = applied?.desconto ?? 0;
 
   const checkCoupon = async (codigo) => {
@@ -121,8 +178,8 @@ export default function Carrinho() {
         token,
         body: {
           itens: lines.map((l) => ({ id: l.product.id, qtd: l.qty })),
-          entrega: ship,
-          ...(ship === 'entrega' ? { enderecoId: chosenAddress?.id } : {}),
+          recebimento,
+          ...(anyDelivery ? { enderecoId: chosenAddress?.id } : {}),
           ...(applied ? { cupom: applied.codigo } : {}),
         },
       });
@@ -166,7 +223,7 @@ export default function Carrinho() {
                 <section className="card cart-group" key={maker}>
                   <div className="cart-group-head">
                     <h2>{maker}</h2>
-                    <span className="muted">{lines.find((l) => l.product.maker === maker).product.makerNote}</span>
+                    <span className="muted">{getMaker(maker)?.nota}</span>
                   </div>
                   {lines.filter((l) => l.product.maker === maker).map(({ product: p, qty }) => (
                     <div className="cart-line" key={p.id}>
@@ -176,7 +233,7 @@ export default function Carrinho() {
                       <div className="cart-info">
                         <div className="cart-name">{p.name}</div>
                         <div className="muted small">{p.desc}</div>
-                        {p.perishable && <span className="chip perish">Perecível · entrega em até 2 dias</span>}
+                        {p.perishable && <span className="chip perish">Perecível</span>}
                         {qty >= p.stock && <span className="chip stock-max">{p.stock === 1 ? 'Última unidade' : `Últimas ${p.stock} unidades`}</span>}
                       </div>
                       <div className="qty">
@@ -187,23 +244,34 @@ export default function Carrinho() {
                       <div className="cart-total">{formatBRL(p.price * qty)}</div>
                     </div>
                   ))}
+                  <ReceiveChoice
+                    maker={getMaker(maker)}
+                    name={maker}
+                    value={recebimento[maker]}
+                    onChange={(c) => setChoices((all) => ({ ...all, [maker]: c }))}
+                  />
                 </section>
               ))}
             </div>
 
             <aside className="card summary">
               <h2>Resumo</h2>
-              <fieldset className="ship">
-                <legend>Como você quer receber?</legend>
-                {Object.entries(SHIPPING).map(([id, s]) => (
-                  <label key={id} className={`ship-option${ship === id ? ' is-on' : ''}`}>
-                    <input type="radio" name="ship" value={id} checked={ship === id} onChange={() => setShip(id)} />
-                    <span><b>{s.label}</b><br /><small>{s.detail}</small></span>
-                  </label>
-                ))}
-              </fieldset>
+              <ul className="receive-summary">
+                {makerNames.map((n) => {
+                  const c = recebimento[n];
+                  const ponto = c?.tipo === 'retirada' && getMaker(n).pontos.find((p) => p.id === c.pontoId);
+                  return (
+                    <li key={n}>
+                      <b>{n}</b>
+                      <span className="muted small">
+                        {!c ? 'sem forma de entrega' : c.tipo === 'entrega' ? 'entrega' : `retirar: ${ponto.nome}`}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
 
-              {user && ship === 'entrega' && (
+              {user && anyDelivery && (
                 addresses.length === 0 ? (
                   <p className="ship-address-empty">
                     Para receber em casa, <Link to="/perfil?aba=enderecos">cadastre um endereço</Link>.
@@ -243,15 +311,20 @@ export default function Carrinho() {
               <dl className="totals">
                 <dt>Subtotal ({count} {count === 1 ? 'item' : 'itens'})</dt><dd>{formatBRL(subtotal)}</dd>
                 {desconto > 0 && <><dt>Desconto ({applied.codigo})</dt><dd className="discount">− {formatBRL(desconto)}</dd></>}
-                <dt>Frete</dt><dd>{frete ? formatBRL(frete) : 'Grátis'}</dd>
+                <dt>Entregas</dt><dd>{anyDelivery ? (frete ? formatBRL(frete) : 'Grátis') : '—'}</dd>
                 <dt className="grand">Total</dt><dd className="grand">{formatBRL(subtotal - desconto + frete)}</dd>
               </dl>
+              {semOpcao.length > 0 && (
+                <p className="form-error" role="alert">
+                  {semOpcao.join(', ')} ainda não {semOpcao.length > 1 ? 'informaram' : 'informou'} como entrega. Tire os itens para continuar.
+                </p>
+              )}
               {checkout.error && <p className="form-error" role="alert">{checkout.error}</p>}
               <button
                 type="button"
                 className="btn btn-primary btn-lg btn-block"
                 onClick={finish}
-                disabled={checkout.busy || needsAddress}
+                disabled={checkout.busy || needsAddress || semOpcao.length > 0}
                 aria-busy={checkout.busy}
               >
                 {checkout.busy ? 'Enviando pedido…' : user ? 'Finalizar pedido' : 'Entrar para finalizar'}

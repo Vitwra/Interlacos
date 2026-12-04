@@ -113,3 +113,4 @@
 .pay-state { min-width: 64px; text-align: center; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--pink-bg); color: #7d2a3c; }
 .pay-state.is-paid { background: var(--sage); color: #2f4a2d; }
 .paid-chip { background: var(--sage); color: #2f4a2d; }
+.pay-receive { flex-basis: 100%; padding-left: 16px; }

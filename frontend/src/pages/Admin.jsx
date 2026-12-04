@@ -37,7 +37,7 @@ function Loading({ state }) {
 function Produtoras() {
   const { token } = useAuth();
   const state = useApi('/admin/produtoras', token);
-  const [form, setForm] = useState({ email: '', maker: '' });
+  const [form, setForm] = useState({ email: '', maker: '', fazEntrega: false, taxa: '', areaEntrega: '' });
   const [msg, setMsg] = useState({ error: '', ok: '' });
   const [busy, setBusy] = useState(false);
 
@@ -49,9 +49,15 @@ function Produtoras() {
     setBusy(true);
     setMsg({ error: '', ok: '' });
     try {
-      await api('/admin/produtoras', { method: 'POST', token, body: form });
+      await api('/admin/produtoras', {
+        method: 'POST', token,
+        body: {
+          email: form.email, maker: form.maker, fazEntrega: form.fazEntrega,
+          taxaEntrega: Number(String(form.taxa || '0').replace(',', '.')), areaEntrega: form.areaEntrega,
+        },
+      });
       setMsg({ error: '', ok: `${form.email.trim().toLowerCase()} agora é de ${form.maker.trim()}. A pessoa entra (ou cria a conta) com esse e-mail.` });
-      setForm({ email: '', maker: '' });
+      setForm({ email: '', maker: '', fazEntrega: false, taxa: '', areaEntrega: '' });
       state.reload();
     } catch (err) {
       setMsg({ error: err.message, ok: '' });
@@ -85,6 +91,23 @@ function Produtoras() {
           <datalist id="ap-nomes">{nomes.map((n) => <option key={n} value={n} />)}</datalist>
           <small className="muted small">Use o mesmo nome dos produtos para ela cuidar deles, ou um nome novo para começar do zero.</small>
         </div>
+        <label className="check wide">
+          <input type="checkbox" checked={form.fazEntrega} onChange={(e) => setForm({ ...form, fazEntrega: e.target.checked })} />
+          Esta produtora faz entregas
+        </label>
+        {form.fazEntrega && (
+          <>
+            <div className="field">
+              <label htmlFor="ap-taxa">Taxa de entrega (R$)</label>
+              <input id="ap-taxa" className="input" inputMode="decimal" value={form.taxa} onChange={(e) => setForm({ ...form, taxa: e.target.value })} placeholder="8,00 (vazio = grátis)" />
+            </div>
+            <div className="field">
+              <label htmlFor="ap-area">Onde entrega</label>
+              <input id="ap-area" className="input" value={form.areaEntrega} maxLength={80} onChange={(e) => setForm({ ...form, areaEntrega: e.target.value })} placeholder="Ex.: Centro e bairros vizinhos" />
+            </div>
+          </>
+        )}
+        <p className="muted small wide">Os locais de retirada (casa, feiras, eventos) a própria produtora cadastra em “Entrega e retirada”.</p>
         <div className="data-actions">
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Salvando…' : 'Dar acesso'}</button>
         </div>
@@ -94,13 +117,17 @@ function Produtoras() {
 
       <div className="card admin-table-wrap">
         <table className="admin-table">
-          <thead><tr><th>Produtora</th><th>E-mail</th><th>Conta</th><th>Produtos</th><th><span className="sr-only">Ações</span></th></tr></thead>
+          <thead><tr><th>Produtora</th><th>E-mail</th><th>Conta</th><th>Entrega</th><th>Produtos</th><th><span className="sr-only">Ações</span></th></tr></thead>
           <tbody>
             {produtoras.map((p) => (
               <tr key={p.email}>
                 <td><b>{p.maker}</b></td>
                 <td>{p.email}</td>
                 <td>{p.temConta ? 'Criada' : <span className="muted">Ainda não entrou</span>}</td>
+                <td>
+                  {p.fazEntrega ? `Sim · ${p.taxaEntrega ? formatBRL(p.taxaEntrega) : 'grátis'}` : 'Não'}
+                  <br /><span className="muted small">{p.locais} {p.locais === 1 ? 'local' : 'locais'} de retirada</span>
+                </td>
                 <td>{p.produtos}</td>
                 <td>
                   {p.origem === 'env'

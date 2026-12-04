@@ -21,8 +21,8 @@ export function ensureMakerStatus(order) {
  * Quanto o cliente paga a cada produtora (o pagamento é feito direto com elas).
  * O desconto do cupom é dividido na proporção do valor dos itens de cada uma;
  * a conta é feita em centavos e a sobra do arredondamento fica com a última.
- * O frete não entra aqui.
- * @returns {Record<string, { itens: number, desconto: number, valor: number }>}
+ * A taxa de entrega é da produtora que entrega e entra no valor dela.
+ * @returns {Record<string, { itens: number, desconto: number, entrega: number, valor: number }>}
  */
 export function makerShares(order) {
   const cents = (n) => Math.round(n * 100);
@@ -39,7 +39,8 @@ export function makerShares(order) {
       ? totalDiscount - given
       : Math.floor((totalDiscount * itemCents[m]) / (totalItems || 1));
     given += share;
-    return [m, { itens: itemCents[m] / 100, desconto: share / 100, valor: (itemCents[m] - share) / 100 }];
+    const fee = cents(order.fulfillment?.[m]?.taxa ?? 0);
+    return [m, { itens: itemCents[m] / 100, desconto: share / 100, entrega: fee / 100, valor: (itemCents[m] - share + fee) / 100 }];
   }));
 }
 

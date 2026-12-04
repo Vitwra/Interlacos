@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { HttpError } from '../errors.js';
 import { requireAuth, requireAdmin } from '../auth.js';
 import { readCoupon, normalizeCode, describeCoupon, applyCoupon } from '../coupons.js';
+import { makerProfile, readDelivery } from '../makers.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -30,6 +31,9 @@ export default function adminRouter(db) {
     const fromSite = db.data.makerAccounts.map((m) => ({ ...m, origem: 'site' }));
     const list = [...fromEnv, ...fromSite].map((m) => ({
       ...m,
+      fazEntrega: makerProfile(db, m.maker).fazEntrega,
+      taxaEntrega: makerProfile(db, m.maker).taxaEntrega,
+      locais: makerProfile(db, m.maker).pontos.length,
       temConta: accountOf(m.email),
       produtos: db.data.products.filter((p) => p.maker === m.maker).length,
     }));
@@ -44,9 +48,13 @@ export default function adminRouter(db) {
     if (!EMAIL_RE.test(email)) throw new HttpError(400, 'E-mail inválido.');
     if (maker.length < 2 || maker.length > 60) throw new HttpError(400, 'O nome da produtora precisa ter de 2 a 60 letras.');
     if (db.makerOf(email)) throw new HttpError(409, 'Esse e-mail já é de uma produtora.');
+    // { fazEntrega, taxaEntrega, areaEntrega } opcionais: definem como ela entrega
+    const delivery = req.body.fazEntrega !== undefined ? readDelivery(req.body) : null;
     db.data.makerAccounts.push({ email, maker, criadoEm: new Date().toISOString() });
+    const profile = makerProfile(db, maker);
+    if (delivery) Object.assign(profile, delivery);
     db.save();
-    res.status(201).json({ email, maker, origem: 'site' });
+    res.status(201).json({ email, maker, origem: 'site', fazEntrega: profile.fazEntrega, taxaEntrega: profile.taxaEntrega });
   });
 
   admin.delete('/produtoras/:email', (req, res) => {

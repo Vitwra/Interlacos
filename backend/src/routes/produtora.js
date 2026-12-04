@@ -8,6 +8,7 @@ import { MAX_PHOTO_BYTES, PHOTO_TYPES, sniffImage } from '../uploads.js';
 import { HttpError } from '../errors.js';
 import { requireAuth, requireMaker } from '../auth.js';
 import { STATUS, ensureMakerStatus, makerShares, paymentsOf } from '../orders.js';
+import { makerProfile, publicMaker, readProfile } from '../makers.js';
 
 /** O pedido como a produtora vê: só os itens dela e o contato de quem comprou. */
 function toMakerOrder(db, order, maker) {
@@ -20,12 +21,14 @@ function toMakerOrder(db, order, maker) {
   return {
     code: order.code,
     createdAt: order.createdAt,
-    delivery: order.delivery,
-    address: order.address ?? null,
+    // como esta produtora entrega este pedido (pedidos antigos: o resumo geral)
+    recebimento: order.fulfillment?.[maker] ?? { tipo: order.delivery, taxa: 0 },
+    address: (order.fulfillment?.[maker]?.tipo ?? order.delivery) === 'entrega' ? order.address ?? null : null,
     items,
     subtotal: items.reduce((sum, i) => sum + i.price * i.qtd, 0),
     desconto: share.desconto, // parte dela no cupom
-    aReceber: share.valor,    // o que cobrar do cliente
+    taxaEntrega: share.entrega,
+    aReceber: share.valor,    // o que cobrar do cliente (itens − cupom + entrega)
     cupom: order.coupon?.codigo ?? null,
     pago: payment.pago,
     pagoEm: payment.em,
@@ -116,6 +119,17 @@ export default function produtoraRouter(db) {
     ensureMakerStatus(order); // recalcula o geral
     db.save();
     res.json(toMakerOrder(db, order, req.maker));
+  });
+
+  // ---------- entrega e retirada ----------
+  router.get('/perfil', (req, res) => res.json(publicMaker(makerProfile(db, req.maker))));
+
+  // PUT /api/produtora/perfil { nota, fazEntrega, taxaEntrega, areaEntrega, pontos: [{ id?, tipo, nome, endereco, quando }] }
+  router.put('/perfil', (req, res) => {
+    const profile = makerProfile(db, req.maker);
+    Object.assign(profile, readProfile(req.body, profile));
+    db.save();
+    res.json(publicMaker(profile));
   });
 
   // ---------- produtos da produtora ----------

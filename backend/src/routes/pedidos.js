@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { HttpError } from '../errors.js';
 import { requireAuth } from '../auth.js';
-import { SHIPPING } from '../data/seed.js';
+import { makerProfile } from '../makers.js';
 import { toCustomerOrder as toPublicOrder } from '../orders.js';
 import { applyCoupon } from '../coupons.js';
 
@@ -22,20 +22,17 @@ export default function pedidosRouter(db) {
     res.json(toPublicOrder(order));
   });
 
-  // POST /api/pedidos { itens: [{ id, qtd }], entrega: 'entrega' | 'retirada', enderecoId? }
-  // Para entrega, enderecoId é um dos endereços do usuário (GET /api/enderecos).
-  // Os preços vêm do servidor, nunca do navegador.
+  // POST /api/pedidos
+  // {
+  //   itens: [{ id, qtd }],
+  //   recebimento: { "<produtora>": { tipo: 'entrega' } | { tipo: 'retirada', pontoId } },
+  //   enderecoId?,  // obrigatório se alguma produtora for entregar (GET /api/enderecos)
+  //   cupom?
+  // }
+  // Cada produtora do pedido precisa de uma escolha. Os preços e taxas vêm do servidor.
   router.post('/', (req, res) => {
-    const { itens, entrega } = req.body ?? {};
+    const { itens, recebimento } = req.body ?? {};
     if (!Array.isArray(itens) || itens.length === 0) throw new HttpError(400, 'O carrinho está vazio.');
-    if (!SHIPPING[entrega]) throw new HttpError(400, 'Escolha entrega ou retirada.');
-
-    let address = null;
-    if (entrega === 'entrega') {
-      const { enderecoId } = req.body;
-      address = (req.user.addresses ?? []).find((a) => a.id === enderecoId);
-      if (!address) throw new HttpError(400, 'Escolha um endereço para a entrega.');
-    }
 
     const lines = itens.map(({ id, qtd }) => {
       const product = db.data.products.find((p) => p.id === id);
@@ -46,8 +43,33 @@ export default function pedidosRouter(db) {
       return { product, qtd };
     });
 
+    // Como receber de cada produtora. Guarda uma cópia do local e da taxa.
+    if (!recebimento || typeof recebimento !== 'object') throw new HttpError(400, 'Escolha como receber de cada produtora.');
+    const makers = [...new Set(lines.map((l) => l.product.maker))];
+    const fulfillment = Object.fromEntries(makers.map((maker) => {
+      const choice = recebimento[maker];
+      const profile = makerProfile(db, maker);
+      if (choice?.tipo === 'entrega') {
+        if (!profile.fazEntrega) throw new HttpError(400, `${maker} não faz entrega. Escolha um local de retirada.`);
+        return [maker, { tipo: 'entrega', taxa: profile.taxaEntrega, area: profile.areaEntrega }];
+      }
+      if (choice?.tipo === 'retirada') {
+        const ponto = profile.pontos.find((p) => p.id === choice.pontoId);
+        if (!ponto) throw new HttpError(400, `Escolha onde retirar os itens de ${maker}.`);
+        return [maker, { tipo: 'retirada', taxa: 0, ponto: { ...ponto } }];
+      }
+      throw new HttpError(400, `Escolha como receber os itens de ${maker}.`);
+    }));
+
+    const anyDelivery = Object.values(fulfillment).some((f) => f.tipo === 'entrega');
+    let address = null;
+    if (anyDelivery) {
+      address = (req.user.addresses ?? []).find((a) => a.id === req.body.enderecoId);
+      if (!address) throw new HttpError(400, 'Escolha um endereço para a entrega.');
+    }
+
     const subtotal = lines.reduce((sum, l) => sum + l.product.price * l.qtd, 0);
-    const shipping = SHIPPING[entrega].price;
+    const shipping = Object.values(fulfillment).reduce((sum, f) => sum + f.taxa, 0);
     // cupom: confere de novo aqui; o desconto da prévia no carrinho não vale nada sozinho
     const cupom = req.body.cupom ? applyCoupon(db, req.body.cupom, subtotal) : null;
     const discount = cupom?.desconto ?? 0;
@@ -61,7 +83,8 @@ export default function pedidosRouter(db) {
       items: lines.map(({ product, qtd }) => ({
         id: product.id, name: product.name, maker: product.maker, price: product.price, qtd,
       })),
-      delivery: entrega,
+      fulfillment, // por produtora: entrega (com taxa) ou retirada (com o local)
+      delivery: anyDelivery ? 'entrega' : 'retirada', // resumo
       address, // cópia: se o endereço mudar depois, o pedido guarda o original
       subtotal,
       shipping,

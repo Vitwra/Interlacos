@@ -3,6 +3,7 @@ import { api } from '../api';
 import { useProducts } from '../context/ProductsContext';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AddressForm, { AddressText } from '../components/AddressForm';
+import { pickupLabel } from '../data/pickup';
 import FavoriteButton from '../components/FavoriteButton';
 import ProductArt from '../components/ProductArt';
 import { useAuth, initialOf } from '../context/AuthContext';
@@ -40,6 +41,17 @@ function describe(items) {
   const rest = items.length - 1;
   if (rest === 0) return first;
   return `${first} e mais ${rest} ${rest === 1 ? 'item' : 'itens'}`;
+}
+
+/** Como o cliente recebe os itens de uma produtora. */
+function ReceiveText({ f }) {
+  return (
+    <span className="pay-receive muted small">
+      {f.tipo === 'entrega'
+        ? <>Ela entrega no seu endereço{f.taxa ? ` · taxa de ${formatBRL(f.taxa)} incluída` : ''}</>
+        : <>{pickupLabel(f.ponto.tipo)}: {f.ponto.nome} · {f.ponto.endereco}{f.ponto.quando ? ` · ${f.ponto.quando}` : ''}</>}
+    </span>
+  );
 }
 
 /** Pedidos do usuário logado, vindos da API. */
@@ -101,7 +113,7 @@ function Pedidos({ orders }) {
               <h3>Pedido {o.code} · {describe(o.items)}</h3>
               <span className="price">{formatBRL(o.total)}</span>
             </div>
-            <p className="muted small">{shortDate(o.createdAt)} · {makers} · {o.delivery === 'retirada' ? 'retirada' : 'entrega'}</p>
+            <p className="muted small">{shortDate(o.createdAt)} · {makers}</p>
             <YarnProgress value={s.pct} color={s.color} />
             <div className="order-steps"><span>Recebido</span><span>Em preparo</span><span>A caminho</span><span>Entregue</span></div>
             {o.porProdutora && (
@@ -117,10 +129,11 @@ function Pedidos({ orders }) {
                         {Object.keys(o.porProdutora).length > 1 && <span className="muted small">{STATUS[st].label}</span>}
                         <b className="pay-value">{formatBRL(p.valor)}</b>
                         <span className={`pay-state${p.pago ? ' is-paid' : ''}`}>{p.pago ? 'Pago' : 'A pagar'}</span>
+                        {o.fulfillment?.[maker] && <ReceiveText f={o.fulfillment[maker]} />}
                       </li>
                     );
                   })}
-                  {o.shipping > 0 && (
+                  {!o.fulfillment && o.shipping > 0 && ( // pedidos antigos, de antes da entrega por produtora
                     <li><span className="dot" style={{ background: 'var(--line-soft)' }} /><span className="pay-maker">Frete</span><b className="pay-value">{formatBRL(o.shipping)}</b><span className="pay-state">na entrega</span></li>
                   )}
                 </ul>

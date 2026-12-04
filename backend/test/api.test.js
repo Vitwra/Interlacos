@@ -4,6 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../src/app.js';
+import { MAKERS } from '../src/data/seed.js';
+
+// Escolhas de recebimento prontas para os testes (o servidor só olha as produtoras do pedido).
+const RETIRADA = Object.fromEntries(MAKERS.map((m) => [m.name, { tipo: 'retirada', pontoId: m.pontos[0].id }]));
+const ENTREGA = Object.fromEntries(MAKERS.map((m) => [m.name, m.fazEntrega ? { tipo: 'entrega' } : RETIRADA[m.name]]));
 
 let server;
 let base;
@@ -64,7 +69,7 @@ test('cadastro, login, perfil e pedido', async () => {
 
   assert.equal((await call('/pedidos')).status, 401);
 
-  const semEndereco = await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 1 }], entrega: 'entrega' } });
+  const semEndereco = await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 1 }], recebimento: ENTREGA } });
   assert.equal(semEndereco.status, 400);
 
   const enderecos = await call('/enderecos', {
@@ -77,12 +82,13 @@ test('cadastro, login, perfil e pedido', async () => {
 
   const pedido = await call('/pedidos', {
     method: 'POST', token,
-    body: { itens: [{ id: 'b1', qtd: 1 }, { id: 'q1', qtd: 2 }], entrega: 'entrega', enderecoId: enderecos.body[0].id, total: 1 },
+    body: { itens: [{ id: 'b1', qtd: 1 }, { id: 'q1', qtd: 2 }], recebimento: ENTREGA, enderecoId: enderecos.body[0].id, total: 1 },
   });
   assert.equal(pedido.body.address.rua, 'Rua A, 10');
   assert.equal(pedido.status, 201);
   assert.equal(pedido.body.subtotal, 128);
-  assert.equal(pedido.body.total, 136); // ignora o "total" enviado pelo navegador
+  assert.equal(pedido.body.shipping, 15); // entrega do Ateliê (10) + da Lúcia (5)
+  assert.equal(pedido.body.total, 143); // ignora o "total" enviado pelo navegador
   assert.equal(pedido.body.statusLabel, 'Recebido');
 
   const lista = await call('/pedidos', { token });
@@ -97,10 +103,10 @@ test('cadastro, login, perfil e pedido', async () => {
 
 test('valida o pedido', async () => {
   const { body: { token } } = await call('/auth/cadastro', { method: 'POST', body: { nome: 'Bia', email: 'bia@teste.com', senha: '123456' } });
-  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [], entrega: 'entrega' } })).status, 400);
-  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 1 }], entrega: 'drone' } })).status, 400);
-  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 0 }], entrega: 'retirada' } })).status, 400);
-  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b2', qtd: 50 }], entrega: 'retirada' } })).status, 409);
+  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [], recebimento: ENTREGA } })).status, 400);
+  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 1 }], recebimento: { 'Ateliê Interlaços': { tipo: 'drone' } } } })).status, 400);
+  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 0 }], recebimento: RETIRADA } })).status, 400);
+  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b2', qtd: 50 }], recebimento: RETIRADA } })).status, 409);
 });
 
 test('favoritos e endereços', async () => {
@@ -133,7 +139,7 @@ test('área da produtora', async () => {
 
   const { body: pedido } = await call('/pedidos', {
     method: 'POST', token: cliente,
-    body: { itens: [{ id: 'l1', qtd: 1 }, { id: 'h1', qtd: 1 }], entrega: 'retirada' },
+    body: { itens: [{ id: 'l1', qtd: 1 }, { id: 'h1', qtd: 1 }], recebimento: RETIRADA },
   });
 
   const { body: lista } = await call('/produtora/pedidos', { token: produtora });
@@ -155,7 +161,7 @@ test('área da produtora', async () => {
   assert.equal(doCliente.userId, undefined);
 
   // pedido sem itens dela
-  const { body: outro } = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], entrega: 'retirada' } });
+  const { body: outro } = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], recebimento: RETIRADA } });
   assert.equal((await call(`/produtora/pedidos/${encodeURIComponent(outro.code)}`, { method: 'PATCH', token: produtora, body: { status: 2 } })).status, 404);
 });
 
@@ -194,7 +200,7 @@ test('produtora cadastra e edita produtos', async () => {
   await call(`/produtora/produtos/${id}`, { method: 'PUT', token: produtora, body: { active: false } });
   assert.ok(!(await call('/produtos')).body.some((p) => p.id === id));
   assert.equal((await call(`/produtos/${id}`)).status, 404);
-  const compra = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id, qtd: 1 }], entrega: 'retirada' } });
+  const compra = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id, qtd: 1 }], recebimento: RETIRADA } });
   assert.equal(compra.status, 409);
   assert.equal((await call('/produtora/produtos', { token: produtora })).body.find((p) => p.id === id).active, false);
 });
@@ -265,7 +271,7 @@ test('administração: produtoras e cupons', async () => {
   assert.deepEqual(prev.body, { codigo: 'ROCA10', desconto: 12, descricao: '10% de desconto' });
   assert.equal((await call('/cupons/validar', { method: 'POST', body: { codigo: 'NADA', subtotal: 120 } })).body.erro, 'Cupom inválido ou expirado.');
 
-  const pedido = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 5 }], entrega: 'retirada', cupom: 'ROCA10' } });
+  const pedido = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 5 }], recebimento: RETIRADA, cupom: 'ROCA10' } });
   assert.equal(pedido.status, 201);
   assert.equal(pedido.body.subtotal, 60);
   assert.equal(pedido.body.discount, 6);
@@ -273,14 +279,14 @@ test('administração: produtoras e cupons', async () => {
   assert.equal((await call('/admin/cupons', { token })).body.find((c) => c.codigo === 'ROCA10').usos, 1);
 
   // desconto nunca passa do subtotal
-  const grande = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], entrega: 'entrega', enderecoId: 'x', cupom: 'MENOS500' } });
+  const grande = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], recebimento: ENTREGA, enderecoId: 'x', cupom: 'MENOS500' } });
   assert.equal(grande.status, 400); // sem endereço
-  const ok = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], entrega: 'retirada', cupom: 'MENOS500' } });
+  const ok = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], recebimento: RETIRADA, cupom: 'MENOS500' } });
   assert.equal(ok.body.total, 0);
 
   // pausado não vale mais; cupom inválido não cria pedido
   await call('/admin/cupons/roca10', { method: 'PUT', token, body: { ativo: false } });
-  const recusado = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], entrega: 'retirada', cupom: 'ROCA10' } });
+  const recusado = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], recebimento: RETIRADA, cupom: 'ROCA10' } });
   assert.equal(recusado.status, 400);
   assert.equal((await call('/admin/cupons/MENOS500', { method: 'DELETE', token })).status, 204);
 });
@@ -294,11 +300,11 @@ test('pagamento registrado pela produtora, com desconto dividido', async () => {
   // queijo 38 (Boa Vista) + morangos 12 (Horta) = 50; R$ 10 de desconto → 7,60 e 2,40
   const { body: pedido } = await call('/pedidos', {
     method: 'POST', token: cliente,
-    body: { itens: [{ id: 'l1', qtd: 1 }, { id: 'h1', qtd: 1 }], entrega: 'retirada', cupom: 'DEZREAIS' },
+    body: { itens: [{ id: 'l1', qtd: 1 }, { id: 'h1', qtd: 1 }], recebimento: RETIRADA, cupom: 'DEZREAIS' },
   });
   assert.equal(pedido.total, 40);
-  assert.deepEqual(pedido.porProdutora['Sítio Boa Vista'], { itens: 38, desconto: 7.6, valor: 30.4, pago: false, em: null });
-  assert.deepEqual(pedido.porProdutora['Horta do Zé'], { itens: 12, desconto: 2.4, valor: 9.6, pago: false, em: null });
+  assert.deepEqual(pedido.porProdutora['Sítio Boa Vista'], { itens: 38, desconto: 7.6, entrega: 0, valor: 30.4, pago: false, em: null });
+  assert.deepEqual(pedido.porProdutora['Horta do Zé'], { itens: 12, desconto: 2.4, entrega: 0, valor: 9.6, pago: false, em: null });
   assert.equal(pedido.pago, false);
 
   const code = encodeURIComponent(pedido.code);
@@ -331,4 +337,75 @@ test('divisão do desconto fecha nos centavos', async () => {
   const shares = Object.values(makerShares(order));
   assert.deepEqual(shares.map((s) => s.desconto), [3.33, 3.33, 3.34]);
   assert.equal(Math.round(shares.reduce((a, s) => a + s.valor, 0) * 100), 2000);
+});
+
+test('entrega pela produtora ou retirada em locais', async () => {
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Jade', email: 'jade@teste.com', senha: '123456' } })).body.token;
+  const [end] = (await call('/enderecos', { method: 'POST', token: cliente, body: { rua: 'Rua C, 3', bairro: 'Centro', cidade: 'João Monlevade', uf: 'MG', cep: '35930-000' } })).body;
+
+  const produtoras = (await call('/produtoras')).body;
+  const neide = produtoras.find((m) => m.name === 'Ateliê da Neide');
+  assert.equal(neide.fazEntrega, false);
+  assert.ok(neide.pontos.some((p) => p.tipo === 'casa'));
+
+  const itens = [{ id: 'l2', qtd: 1 }, { id: 'h2', qtd: 1 }]; // Boa Vista (entrega R$ 8) + Horta (só retirada)
+  const pedir = (recebimento, extra = {}) => call('/pedidos', { method: 'POST', token: cliente, body: { itens, recebimento, ...extra } });
+
+  assert.equal((await pedir({ 'Sítio Boa Vista': { tipo: 'entrega' } })).body.erro, 'Escolha como receber os itens de Horta do Zé.');
+  assert.equal((await pedir({ 'Sítio Boa Vista': { tipo: 'entrega' }, 'Horta do Zé': { tipo: 'entrega' } }, { enderecoId: end.id })).status, 400);
+  assert.equal((await pedir({ 'Sítio Boa Vista': { tipo: 'entrega' }, 'Horta do Zé': { tipo: 'retirada', pontoId: 'nao-existe' } }, { enderecoId: end.id })).status, 400);
+  assert.equal((await pedir({ 'Sítio Boa Vista': { tipo: 'entrega' }, 'Horta do Zé': { tipo: 'retirada', pontoId: 'pt-casa' } })).body.erro, 'Escolha um endereço para a entrega.');
+
+  const { status, body: pedido } = await pedir(
+    { 'Sítio Boa Vista': { tipo: 'entrega' }, 'Horta do Zé': { tipo: 'retirada', pontoId: 'pt-casa' } },
+    { enderecoId: end.id },
+  );
+  assert.equal(status, 201);
+  assert.equal(pedido.shipping, 8);
+  assert.equal(pedido.total, 22 + 35 + 8);
+  assert.equal(pedido.fulfillment['Horta do Zé'].ponto.nome, 'Na horta');
+  assert.deepEqual(pedido.porProdutora['Sítio Boa Vista'], { itens: 22, desconto: 0, entrega: 8, valor: 30, pago: false, em: null });
+  assert.equal(pedido.porProdutora['Horta do Zé'].valor, 35);
+
+  // só retirada: não pede endereço
+  const soRetirada = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'h1', qtd: 1 }], recebimento: { 'Horta do Zé': { tipo: 'retirada', pontoId: 'pt-feira' } } } });
+  assert.equal(soRetirada.status, 201);
+  assert.equal(soRetirada.body.address, null);
+
+  // a produtora vê como entregar e quanto cobrar (com a taxa)
+  const produtora = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
+  const visto = (await call('/produtora/pedidos', { token: produtora })).body.find((o) => o.code === pedido.code);
+  assert.equal(visto.recebimento.tipo, 'entrega');
+  assert.equal(visto.address.rua, 'Rua C, 3');
+  assert.equal(visto.taxaEntrega, 8);
+  assert.equal(visto.aReceber, 30);
+});
+
+test('produtora configura entrega e locais; administração cadastra com entrega', async () => {
+  const produtora = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
+  const atual = (await call('/produtora/perfil', { token: produtora })).body;
+  assert.equal(atual.taxaEntrega, 8);
+
+  const put = (body) => call('/produtora/perfil', { method: 'PUT', token: produtora, body });
+  assert.equal((await put({ ...atual, fazEntrega: false, pontos: [] })).status, 400); // sem nenhuma opção
+  assert.equal((await put({ ...atual, taxaEntrega: 500 })).status, 400);
+  assert.equal((await put({ ...atual, pontos: [{ tipo: 'nave', nome: 'X', endereco: 'Y' }] })).status, 400);
+
+  const novo = await put({
+    ...atual, taxaEntrega: 9.5,
+    pontos: [atual.pontos[0], { tipo: 'evento', nome: 'Festa do Queijo', endereco: 'Praça Central', quando: 'Agosto' }],
+  });
+  assert.equal(novo.status, 200);
+  assert.equal(novo.body.taxaEntrega, 9.5);
+  assert.equal(novo.body.pontos[0].id, atual.pontos[0].id); // mantém o id antigo
+  assert.match(novo.body.pontos[1].id, /^pt-/);
+  assert.ok((await call('/produtoras')).body.find((m) => m.name === 'Sítio Boa Vista').pontos.some((p) => p.nome === 'Festa do Queijo'));
+
+  const adm = (await call('/auth/login', { method: 'POST', body: { email: 'adm@teste.com', senha: '123456' } })).body.token;
+  assert.equal((await call('/admin/produtoras', { method: 'POST', token: adm, body: { email: 'kika@teste.com', maker: 'Doces da Kika', fazEntrega: true, taxaEntrega: -1 } })).status, 400);
+  const criada = await call('/admin/produtoras', { method: 'POST', token: adm, body: { email: 'kika@teste.com', maker: 'Doces da Kika', fazEntrega: true, taxaEntrega: 6, areaEntrega: 'Centro' } });
+  assert.equal(criada.status, 201);
+  const kika = (await call('/produtoras')).body.find((m) => m.name === 'Doces da Kika');
+  assert.deepEqual([kika.fazEntrega, kika.taxaEntrega, kika.areaEntrega], [true, 6, 'Centro']);
+  assert.equal((await call('/admin/produtoras', { token: adm })).body.produtoras.find((p) => p.email === 'kika@teste.com').fazEntrega, true);
 });

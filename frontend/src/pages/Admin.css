@@ -15,3 +15,4 @@
 .admin-table tr:last-child td { border-bottom: 0; }
 .admin-table tr.is-off td { color: var(--ink-muted); }
 .admin-actions { display: flex; gap: 14px; justify-content: flex-end; }
+.admin-form .wide { grid-column: 1 / -1; }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import MakerProducts from '../components/MakerProducts';
+import MakerSettings from '../components/MakerSettings';
 import { Logo } from '../components/Header';
 import Doodle from '../components/Doodle';
 import { YarnPath, YarnProgress } from '../components/Yarn';
@@ -37,7 +38,8 @@ const dateTime = (iso) =>
 function OrderCard({ order, onChange }) {
   const [state, setState] = useState({ busy: false, error: '' });
   const s = STATUS[order.status];
-  const actions = order.delivery === 'retirada' ? NEXT_ACTION_PICKUP : NEXT_ACTION;
+  const rec = order.recebimento ?? { tipo: 'retirada' };
+  const actions = rec.tipo === 'retirada' ? NEXT_ACTION_PICKUP : NEXT_ACTION;
 
   // change: { status } ou { pago }
   const send = async (change) => {
@@ -69,9 +71,11 @@ function OrderCard({ order, onChange }) {
           {order.customer?.phone && <p className="small">{order.customer.phone}</p>}
           {order.customer?.email && <p className="small muted">{order.customer.email}</p>}
           <p className="small delivery">
-            {order.delivery === 'retirada'
-              ? 'Retira no encontro semanal'
-              : order.address ? <>Entregar em: <AddressText address={order.address} /></> : 'Entrega na região'}
+            {rec.tipo === 'entrega'
+              ? (order.address ? <>Você entrega em: <AddressText address={order.address} /></> : 'Você entrega')
+              : rec.ponto
+                ? <>Retira em: <b>{rec.ponto.nome}</b> · {rec.ponto.endereco}{rec.ponto.quando ? ` · ${rec.ponto.quando}` : ''}</>
+                : 'Retirada'}
           </p>
         </div>
       </div>
@@ -85,9 +89,11 @@ function OrderCard({ order, onChange }) {
             {order.pago ? 'Recebido' : 'A receber'}: <b>{formatBRL(order.aReceber)}</b>
             {order.pago && order.pagoEm && <span className="muted small"> · em {dayMonth(order.pagoEm)}</span>}
           </p>
-          {order.desconto > 0 && (
+          {(order.desconto > 0 || order.taxaEntrega > 0) && (
             <p className="muted small">
-              Itens {formatBRL(order.subtotal)} − sua parte do cupom {order.cupom} {formatBRL(order.desconto)}
+              Itens {formatBRL(order.subtotal)}
+              {order.desconto > 0 && <> − sua parte do cupom {order.cupom} {formatBRL(order.desconto)}</>}
+              {order.taxaEntrega > 0 && <> + entrega {formatBRL(order.taxaEntrega)}</>}
             </p>
           )}
         </div>
@@ -125,7 +131,7 @@ export default function Produtora() {
   const [data, setData] = useState({ status: 'loading', orders: [], error: '' });
   const [filter, setFilter] = useState('abertos');
   const [params, setParams] = useSearchParams();
-  const tab = params.get('aba') === 'produtos' ? 'produtos' : 'pedidos';
+  const tab = ['produtos', 'entrega'].includes(params.get('aba')) ? params.get('aba') : 'pedidos';
 
   const load = useCallback(() => {
     setData((d) => ({ ...d, status: 'loading' }));
@@ -176,7 +182,7 @@ export default function Produtora() {
         </section>
 
         <div className="maker-tabs" role="tablist" aria-label="Área da produtora">
-          {[['pedidos', 'Pedidos'], ['produtos', 'Meus produtos']].map(([id, label]) => (
+          {[['pedidos', 'Pedidos'], ['produtos', 'Meus produtos'], ['entrega', 'Entrega e retirada']].map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -190,7 +196,7 @@ export default function Produtora() {
           ))}
         </div>
 
-        {tab === 'produtos' ? <MakerProducts /> : (<>
+        {tab === 'entrega' ? <MakerSettings /> : tab === 'produtos' ? <MakerProducts /> : (<>
         <div className="maker-filters" role="tablist" aria-label="Filtrar pedidos">
           {FILTERS.map((f) => (
             <button

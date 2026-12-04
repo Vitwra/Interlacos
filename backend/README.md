@@ -23,6 +23,7 @@ são repassadas para cá pelo proxy do Vite.
 |--------|--------------------------|:-----:|--------------------------------------------------|
 | GET    | `/api/saude`             |       | Verifica se a API está no ar                     |
 | GET    | `/api/categorias`        |       | Lista as categorias                              |
+| GET    | `/api/produtoras`        |       | Como cada produtora entrega: `fazEntrega`, `taxaEntrega`, `areaEntrega`, `pontos` de retirada |
 | GET    | `/api/produtos`          |       | Lista produtos (`?categoria=laticinios&busca=queijo`) |
 | GET    | `/api/produtos/:id`      |       | Um produto                                       |
 | POST   | `/api/auth/cadastro`     |       | `{ nome, email, senha }` → `{ token, usuario }`  |
@@ -32,7 +33,7 @@ são repassadas para cá pelo proxy do Vite.
 | PATCH  | `/api/auth/eu`           |  ✓    | `{ nome?, telefone? }`                           |
 | GET    | `/api/pedidos`           |  ✓    | Pedidos do usuário                               |
 | GET    | `/api/pedidos/:codigo`   |  ✓    | Um pedido                                        |
-| POST   | `/api/pedidos`           |  ✓    | `{ itens: [{ id, qtd }], entrega: "entrega" \| "retirada", enderecoId? }` (endereço obrigatório na entrega) |
+| POST   | `/api/pedidos`           |  ✓    | `{ itens: [{ id, qtd }], recebimento: { "<produtora>": { tipo: "entrega" } \| { tipo: "retirada", pontoId } }, enderecoId?, cupom? }` |
 | GET    | `/api/favoritos`         |  ✓    | Ids dos produtos favoritos                       |
 | PUT    | `/api/favoritos/:id`     |  ✓    | Favorita um produto                              |
 | DELETE | `/api/favoritos/:id`     |  ✓    | Desfavorita                                      |
@@ -43,6 +44,7 @@ são repassadas para cá pelo proxy do Vite.
 | DELETE | `/api/enderecos/:id`     |  ✓    | Remove                                           |
 | GET    | `/api/produtora/pedidos` | produtora | Pedidos com itens da produtora              |
 | PATCH  | `/api/produtora/pedidos/:codigo` | produtora | `{ status?: 1..4, pago?: true \| false }` (código com `encodeURIComponent`, ex.: `%231001`) |
+| GET/PUT | `/api/produtora/perfil` | produtora | `{ nota, fazEntrega, taxaEntrega, areaEntrega, pontos: [{ id?, tipo, nome, endereco, quando }] }` |
 | GET    | `/api/produtora/produtos` | produtora | Produtos dela, inclusive pausados              |
 | POST   | `/api/produtora/produtos` | produtora | `{ name, desc, category, price, stock, perishable?, kind?, bg?, active? }` |
 | PUT    | `/api/produtora/produtos/:id` | produtora | Troca só os campos enviados (ex.: `{ stock: 0 }`, `{ active: false }`) |
@@ -50,7 +52,7 @@ são repassadas para cá pelo proxy do Vite.
 | DELETE | `/api/produtora/produtos/:id/foto` | produtora | Tira a foto (volta o desenho)                 |
 | GET    | `/api/uploads/:arquivo`  |       | As fotos enviadas                                |
 | POST   | `/api/cupons/validar`    |       | `{ codigo, subtotal }` → `{ codigo, desconto, descricao }` (prévia) |
-| GET/POST | `/api/admin/produtoras` | admin | Lista / dá acesso de produtora `{ email, maker }` |
+| GET/POST | `/api/admin/produtoras` | admin | Lista / dá acesso de produtora `{ email, maker, fazEntrega?, taxaEntrega?, areaEntrega? }` |
 | DELETE | `/api/admin/produtoras/:email` | admin | Tira o acesso (só as cadastradas pelo site)   |
 | GET/POST | `/api/admin/cupons`    | admin | Lista / cria `{ codigo, tipo: "percentual" \| "valor", valor, minimo? }` |
 | PUT/DELETE | `/api/admin/cupons/:codigo` | admin | Altera (ex.: `{ ativo: false }`) / apaga   |
@@ -70,12 +72,26 @@ entra com um deles ganha o link "Administração" no perfil (`/admin`), onde:
 - cria, pausa e apaga cupons. O pedido aceita `cupom` e recalcula o desconto no
   servidor; a prévia do carrinho não vale sozinha.
 
+## Entrega e retirada
+
+Cada produtora diz se faz entrega (com a taxa e a área atendida) e onde dá para
+retirar: na casa dela, em feiras, eventos, encontros ou outro local (`tipo`:
+`casa`, `feira`, `evento`, `encontro`, `outro`). Precisa ter pelo menos uma opção.
+A administração já pode marcar a entrega ao cadastrar a produtora; os locais a
+própria produtora cadastra na aba "Entrega e retirada".
+
+No pedido, o cliente escolhe por produtora: entrega (paga a taxa a ela) ou um dos
+locais de retirada. O pedido guarda uma cópia da escolha (`fulfillment`), então
+mudar os locais depois não altera pedidos antigos. Endereço só é pedido se alguma
+produtora for entregar.
+
 ## Pagamento
 
 Não passa pelo site: o cliente paga cada produtora no encontro semanal ou na entrega.
 Cada pedido mostra quanto pagar a cada uma (`porProdutora`). O desconto do cupom é
 dividido na proporção do valor dos itens de cada produtora (em centavos; a sobra do
-arredondamento fica com a última). O frete aparece à parte, pago na entrega.
+arredondamento fica com a última). A taxa de entrega entra no valor da produtora que
+entrega.
 A produtora registra o recebimento com `PATCH /api/produtora/pedidos/:codigo { pago: true }`
 (e pode desfazer com `false`); o pedido fica "Pago" quando todas registraram.
 
@@ -114,6 +130,7 @@ src/
   orders.js        andamento do pedido (por produtora)
   uploads.js       fotos de produto (validação e disco)
   coupons.js       regras dos cupons
+  makers.js        perfil de entrega/retirada de cada produtora
   data/seed.js     produtos, categorias, produtoras e frete iniciais
   routes/          produtos, auth, pedidos, conta (favoritos e endereços), produtora, admin
 test/api.test.js   testes com node:test
