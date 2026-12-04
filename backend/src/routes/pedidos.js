@@ -39,6 +39,7 @@ export default function pedidosRouter(db) {
     const lines = itens.map(({ id, qtd }) => {
       const product = db.data.products.find((p) => p.id === id);
       if (!product) throw new HttpError(400, `Produto ${id} não existe.`);
+      if (product.active === false) throw new HttpError(409, `${product.name} não está mais à venda.`);
       if (!Number.isInteger(qtd) || qtd < 1 || qtd > 99) throw new HttpError(400, `Quantidade inválida para ${product.name}.`);
       if (product.stock < qtd) throw new HttpError(409, `Só temos ${product.stock} de ${product.name}.`);
       return { product, qtd };

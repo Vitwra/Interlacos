@@ -39,7 +39,7 @@ export default function contaRouter(db) {
   router.get('/favoritos', auth, (req, res) => res.json(req.user.favorites ?? []));
 
   router.put('/favoritos/:id', auth, (req, res) => {
-    if (!db.data.products.some((p) => p.id === req.params.id)) throw new HttpError(404, 'Produto não encontrado.');
+    if (!db.data.products.some((p) => p.id === req.params.id && p.active !== false)) throw new HttpError(404, 'Produto não encontrado.');
     req.user.favorites ??= [];
     if (!req.user.favorites.includes(req.params.id)) req.user.favorites.push(req.params.id);
     db.save();

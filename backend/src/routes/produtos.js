@@ -24,7 +24,7 @@ export default function produtosRouter(db) {
   // GET /api/produtos?categoria=laticinios&busca=queijo
   router.get('/produtos', (req, res) => {
     const { categoria, busca } = req.query;
-    let list = db.data.products;
+    let list = db.data.products.filter((p) => p.active !== false); // pausados não aparecem
 
     if (categoria && categoria !== 'todos') {
       if (!CATEGORIES.some((c) => c.id === categoria)) throw new HttpError(400, 'Categoria desconhecida.');
@@ -38,7 +38,7 @@ export default function produtosRouter(db) {
   });
 
   router.get('/produtos/:id', (req, res) => {
-    const product = db.data.products.find((p) => p.id === req.params.id);
+    const product = db.data.products.find((p) => p.id === req.params.id && p.active !== false);
     if (!product) throw new HttpError(404, 'Produto não encontrado.');
     res.json(toPublicProduct(product));
   });

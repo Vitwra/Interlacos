@@ -43,6 +43,9 @@ são repassadas para cá pelo proxy do Vite.
 | DELETE | `/api/enderecos/:id`     |  ✓    | Remove                                           |
 | GET    | `/api/produtora/pedidos` | produtora | Pedidos com itens da produtora              |
 | PATCH  | `/api/produtora/pedidos/:codigo` | produtora | `{ status: 1..4 }` (código com `encodeURIComponent`, ex.: `%231001`) |
+| GET    | `/api/produtora/produtos` | produtora | Produtos dela, inclusive pausados              |
+| POST   | `/api/produtora/produtos` | produtora | `{ name, desc, category, price, stock, perishable?, kind?, bg?, active? }` |
+| PUT    | `/api/produtora/produtos/:id` | produtora | Troca só os campos enviados (ex.: `{ stock: 0 }`, `{ active: false }`) |
 
 As rotas de endereço devolvem a lista inteira atualizada. `GET /api/auth/eu` também
 traz `favorites`, `addresses`, `role` (`cliente` ou `produtora`) e `maker`.
@@ -62,6 +65,9 @@ PRODUTORAS=boavista@exemplo.test:Sítio Boa Vista;horta@exemplo.test:Horta do Z�
 A pessoa cria a conta normalmente no site com esse e-mail e ganha o link
 "Área da produtora" no perfil. Lá ela vê só os itens dela em cada pedido, o contato
 de quem comprou e muda o andamento (Recebido → Em preparo → A caminho → Entregue).
+Na aba "Meus produtos" ela cadastra produtos, muda preço e estoque e pausa o que
+não está vendendo (produto pausado some da loja e não pode ser comprado; os pedidos
+antigos continuam com ele). Não há exclusão: pausar é o jeito de tirar da loja.
 Cada produtora tem o próprio andamento; para o cliente, o pedido anda no ritmo da
 produtora mais atrasada. Reinicie o servidor depois de mudar o `.env`.
 

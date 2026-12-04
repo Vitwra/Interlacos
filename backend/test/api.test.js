@@ -151,3 +151,43 @@ test('área da produtora', async () => {
   const { body: outro } = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], entrega: 'retirada' } });
   assert.equal((await call(`/produtora/pedidos/${encodeURIComponent(outro.code)}`, { method: 'PATCH', token: produtora, body: { status: 2 } })).status, 404);
 });
+
+test('produtora cadastra e edita produtos', async () => {
+  const produtora = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Rosa', email: 'boavista@teste.com', senha: '123456' } })).body.token
+    ?? (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Edu', email: 'edu@teste.com', senha: '123456' } })).body.token;
+
+  const meus = (await call('/produtora/produtos', { token: produtora })).body;
+  assert.deepEqual(meus.map((p) => p.id).sort(), ['l1', 'l2']);
+  assert.equal((await call('/produtora/produtos', { token: cliente })).status, 403);
+
+  const base = { name: 'Requeijão de corte', desc: 'Peça de 400 g', category: 'laticinios', price: '27.5', stock: 6, perishable: true };
+  assert.equal((await call('/produtora/produtos', { method: 'POST', token: produtora, body: { ...base, price: 0 } })).status, 400);
+  assert.equal((await call('/produtora/produtos', { method: 'POST', token: produtora, body: { ...base, stock: 1.5 } })).status, 400);
+  assert.equal((await call('/produtora/produtos', { method: 'POST', token: produtora, body: { ...base, category: 'xyz' } })).status, 400);
+  assert.equal((await call('/produtora/produtos', { method: 'POST', token: produtora, body: { ...base, bg: 'red' } })).status, 400);
+
+  const novo = await call('/produtora/produtos', { method: 'POST', token: produtora, body: { ...base, maker: 'Outra' } });
+  assert.equal(novo.status, 201);
+  assert.equal(novo.body.maker, 'Sítio Boa Vista'); // a produtora vem da conta, não do corpo
+  assert.equal(novo.body.price, 27.5);
+  assert.equal(novo.body.kind, 'cheese');
+  assert.equal(novo.body.tag, 'Da roça');
+  const id = novo.body.id;
+  assert.ok((await call('/produtos?categoria=laticinios')).body.some((p) => p.id === id));
+
+  const editado = await call(`/produtora/produtos/${id}`, { method: 'PUT', token: produtora, body: { price: 30, stock: 2 } });
+  assert.equal(editado.body.price, 30);
+  assert.equal(editado.body.name, 'Requeijão de corte');
+
+  // não mexe em produto de outra produtora
+  assert.equal((await call('/produtora/produtos/h1', { method: 'PUT', token: produtora, body: { price: 1 } })).status, 404);
+
+  // pausado: some da loja e não pode ser comprado
+  await call(`/produtora/produtos/${id}`, { method: 'PUT', token: produtora, body: { active: false } });
+  assert.ok(!(await call('/produtos')).body.some((p) => p.id === id));
+  assert.equal((await call(`/produtos/${id}`)).status, 404);
+  const compra = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id, qtd: 1 }], entrega: 'retirada' } });
+  assert.equal(compra.status, 409);
+  assert.equal((await call('/produtora/produtos', { token: produtora })).body.find((p) => p.id === id).active, false);
+});

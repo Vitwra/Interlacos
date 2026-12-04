@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import MakerProducts from '../components/MakerProducts';
 import { Logo } from '../components/Header';
 import Doodle from '../components/Doodle';
 import { YarnPath, YarnProgress } from '../components/Yarn';
@@ -99,6 +100,8 @@ export default function Produtora() {
   const { user, token } = useAuth();
   const [data, setData] = useState({ status: 'loading', orders: [], error: '' });
   const [filter, setFilter] = useState('abertos');
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('aba') === 'produtos' ? 'produtos' : 'pedidos';
 
   const load = useCallback(() => {
     setData((d) => ({ ...d, status: 'loading' }));
@@ -148,6 +151,22 @@ export default function Produtora() {
           <Doodle kind="cheese" size={110} className="greeting-cow" />
         </section>
 
+        <div className="maker-tabs" role="tablist" aria-label="Área da produtora">
+          {[['pedidos', 'Pedidos'], ['produtos', 'Meus produtos']].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              className={`maker-tab${tab === id ? ' is-active' : ''}`}
+              onClick={() => setParams(id === 'pedidos' ? {} : { aba: id }, { replace: true })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'produtos' ? <MakerProducts /> : (<>
         <div className="maker-filters" role="tablist" aria-label="Filtrar pedidos">
           {FILTERS.map((f) => (
             <button
@@ -180,6 +199,7 @@ export default function Produtora() {
           )}
           {shown.map((o) => <OrderCard key={o.code} order={o} onChange={changeStatus} />)}
         </div>
+        </>)}
       </main>
       <Footer />
     </>

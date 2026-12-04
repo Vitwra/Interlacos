@@ -16,3 +16,40 @@
 .maker-customer .delivery { margin-top: 6px; }
 .maker-order .order-foot .link-btn { margin-left: auto; }
 .maker-order .order-foot .link-btn + .btn { margin-left: 0; }
+
+/* abas Pedidos / Meus produtos */
+.maker-tabs { display: flex; gap: 8px; margin-top: 28px; border-bottom: 2px solid var(--line-soft); }
+.maker-tab {
+  border: 0; background: none; cursor: pointer; padding: 12px 18px; margin-bottom: -2px;
+  font-family: var(--font-title); font-size: 20px; color: var(--ink-muted); border-bottom: 4px solid transparent;
+}
+.maker-tab.is-active { color: var(--ink); border-bottom-color: var(--yarn-pink); }
+.maker-tabs + .maker-filters { margin-top: 20px; }
+.maker-tabs + .maker-list { margin-top: 24px; }
+
+/* lista de produtos */
+.maker-product { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; padding: 16px 22px; }
+.maker-product.is-paused { opacity: .7; }
+.maker-product-thumb { width: 76px; height: 76px; border-radius: 20px; display: grid; place-items: center; flex: none; }
+.maker-product-info { flex: 1 1 200px; }
+.maker-product-info h3 { font-size: 20px; }
+.maker-product-nums { display: flex; flex-direction: column; align-items: flex-end; min-width: 110px; }
+.stock.is-low { color: #8a6a12; font-weight: 700; }
+.stock.is-out { color: var(--wine); font-weight: 700; }
+.maker-product-actions { display: flex; gap: 14px; }
+
+/* formulário com prévia */
+.product-form { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.product-form-fields { flex: 999 1 380px; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px 16px; }
+.product-form-fields .wide { grid-column: 1 / -1; }
+.product-form .check { align-self: end; padding-bottom: 12px; }
+.picker { border: 0; padding: 0; margin: 0; }
+.picker legend { font-weight: 700; margin-bottom: 8px; }
+.picker-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick-kind, .pick-color { cursor: pointer; border-radius: 16px; border: 3px solid transparent; }
+.pick-kind { padding: 4px; background: var(--bg); display: grid; place-items: center; }
+.pick-color { width: 40px; height: 40px; box-shadow: inset 0 0 0 1px rgba(74,58,51,.15); }
+.pick-kind.is-on, .pick-color.is-on { border-color: var(--wine); }
+.pick-kind:has(input:focus-visible), .pick-color:has(input:focus-visible) { outline: 3px solid var(--yarn-lilac-d, #9F80C6); outline-offset: 2px; }
+.product-preview { flex: 1 1 220px; max-width: 260px; display: flex; flex-direction: column; gap: 2px; }
+.product-preview .product-thumb { cursor: default; margin-top: 6px; }

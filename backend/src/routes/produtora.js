@@ -1,5 +1,8 @@
 // Área da produtora: pedidos que têm produtos dela e o andamento de cada um.
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import { CATEGORIES, PRODUCT_KINDS, PRODUCT_COLORS } from '../data/seed.js';
+import { toPublicProduct } from './produtos.js';
 import { HttpError } from '../errors.js';
 import { requireAuth, requireMaker } from '../auth.js';
 import { STATUS, ensureMakerStatus } from '../orders.js';
@@ -22,6 +25,53 @@ function toMakerOrder(db, order, maker) {
     otherMakers: Object.keys(order.makerStatus).filter((m) => m !== maker),
     customer: customer ? { name: customer.name, email: customer.email, phone: customer.phone } : null,
   };
+}
+
+const DEFAULT_KIND = { bolsas: 'bag', roupas: 'scarf', itens: 'yarn', laticinios: 'cheese', quitandas: 'cookie', horti: 'carrot' };
+
+/**
+ * Valida os campos do formulário de produto.
+ * partial: na edição, só o que veio no corpo é conferido e trocado.
+ */
+function readProduct(body = {}, { partial = false } = {}) {
+  const out = {};
+  const has = (field) => !partial || body[field] !== undefined;
+
+  if (has('name')) {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (name.length < 2 || name.length > 60) throw new HttpError(400, 'O nome precisa ter de 2 a 60 letras.');
+    out.name = name;
+  }
+  if (has('desc')) {
+    const desc = typeof body.desc === 'string' ? body.desc.trim() : '';
+    if (desc.length > 80) throw new HttpError(400, 'A descrição pode ter até 80 letras.');
+    out.desc = desc;
+  }
+  if (has('category')) {
+    if (!CATEGORIES.some((c) => c.id === body.category)) throw new HttpError(400, 'Escolha uma categoria.');
+    out.category = body.category;
+  }
+  if (has('price')) {
+    const price = Number(body.price);
+    if (!Number.isFinite(price) || price <= 0 || price > 10000) throw new HttpError(400, 'O preço precisa ser maior que zero (até R$ 10.000).');
+    out.price = Math.round(price * 100) / 100;
+  }
+  if (has('stock')) {
+    const stock = Number(body.stock);
+    if (!Number.isInteger(stock) || stock < 0 || stock > 9999) throw new HttpError(400, 'O estoque precisa ser um número inteiro de 0 a 9999.');
+    out.stock = stock;
+  }
+  if (body.perishable !== undefined || !partial) out.perishable = body.perishable === true;
+  if (body.active !== undefined || !partial) out.active = body.active !== false;
+  if (body.kind !== undefined) {
+    if (!PRODUCT_KINDS.includes(body.kind)) throw new HttpError(400, 'Desenho inválido.');
+    out.kind = body.kind;
+  }
+  if (body.bg !== undefined) {
+    if (!PRODUCT_COLORS.includes(body.bg)) throw new HttpError(400, 'Cor inválida.');
+    out.bg = body.bg;
+  }
+  return out;
 }
 
 export default function produtoraRouter(db) {
@@ -51,6 +101,43 @@ export default function produtoraRouter(db) {
     ensureMakerStatus(order); // recalcula o geral
     db.save();
     res.json(toMakerOrder(db, order, req.maker));
+  });
+
+  // ---------- produtos da produtora ----------
+  const mine = (req) => db.data.products.filter((p) => p.maker === req.maker);
+  const findMine = (req) => {
+    const product = mine(req).find((p) => p.id === req.params.id);
+    if (!product) throw new HttpError(404, 'Produto não encontrado.');
+    return product;
+  };
+
+  // GET /api/produtora/produtos → todos os dela, inclusive pausados
+  router.get('/produtos', (req, res) => {
+    res.json(mine(req).map(toPublicProduct));
+  });
+
+  // POST /api/produtora/produtos { name, desc, category, price, stock, perishable?, kind?, bg?, active? }
+  router.post('/produtos', (req, res) => {
+    const fields = readProduct(req.body);
+    const product = {
+      id: `p-${randomUUID().slice(0, 8)}`,
+      kind: DEFAULT_KIND[fields.category],
+      bg: PRODUCT_COLORS[0],
+      ...fields,
+      maker: req.maker,
+      createdAt: new Date().toISOString(),
+    };
+    db.data.products.push(product);
+    db.save();
+    res.status(201).json(toPublicProduct(product));
+  });
+
+  // PUT /api/produtora/produtos/:id → troca só os campos enviados
+  router.put('/produtos/:id', (req, res) => {
+    const product = findMine(req);
+    Object.assign(product, readProduct(req.body, { partial: true }));
+    db.save();
+    res.json(toPublicProduct(product));
   });
 
   return router;

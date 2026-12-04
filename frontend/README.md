@@ -20,7 +20,7 @@ npm run build    # gera a versão de produção em dist/
 | `/produtos`  | Catálogo com abas (`?categoria=bolsas`) e busca         |
 | `/carrinho`  | Carrinho agrupado por produtora, entrega ou retirada    |
 | `/perfil`    | Pedidos, favoritos, receitas, endereços, dados          |
-| `/produtora` | Pedidos recebidos pela produtora e andamento (só contas de produtora) |
+| `/produtora` | Pedidos recebidos e andamento; `?aba=produtos` cadastra e edita produtos (só contas de produtora) |
 
 ## Onde mexer
 
