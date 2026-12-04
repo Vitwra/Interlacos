@@ -284,3 +284,51 @@ test('administração: produtoras e cupons', async () => {
   assert.equal(recusado.status, 400);
   assert.equal((await call('/admin/cupons/MENOS500', { method: 'DELETE', token })).status, 204);
 });
+
+test('pagamento registrado pela produtora, com desconto dividido', async () => {
+  const adm = (await call('/auth/login', { method: 'POST', body: { email: 'adm@teste.com', senha: '123456' } })).body.token;
+  await call('/admin/cupons', { method: 'POST', token: adm, body: { codigo: 'DEZREAIS', tipo: 'valor', valor: 10 } });
+  const produtora = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Iara', email: 'iara@teste.com', senha: '123456' } })).body.token;
+
+  // queijo 38 (Boa Vista) + morangos 12 (Horta) = 50; R$ 10 de desconto → 7,60 e 2,40
+  const { body: pedido } = await call('/pedidos', {
+    method: 'POST', token: cliente,
+    body: { itens: [{ id: 'l1', qtd: 1 }, { id: 'h1', qtd: 1 }], entrega: 'retirada', cupom: 'DEZREAIS' },
+  });
+  assert.equal(pedido.total, 40);
+  assert.deepEqual(pedido.porProdutora['Sítio Boa Vista'], { itens: 38, desconto: 7.6, valor: 30.4, pago: false, em: null });
+  assert.deepEqual(pedido.porProdutora['Horta do Zé'], { itens: 12, desconto: 2.4, valor: 9.6, pago: false, em: null });
+  assert.equal(pedido.pago, false);
+
+  const code = encodeURIComponent(pedido.code);
+  const visto = (await call('/produtora/pedidos', { token: produtora })).body.find((o) => o.code === pedido.code);
+  assert.equal(visto.aReceber, 30.4);
+  assert.equal(visto.cupom, 'DEZREAIS');
+
+  assert.equal((await call(`/produtora/pedidos/${code}`, { method: 'PATCH', token: produtora, body: {} })).status, 400);
+  assert.equal((await call(`/produtora/pedidos/${code}`, { method: 'PATCH', token: produtora, body: { pago: 'sim' } })).status, 400);
+  const pago = await call(`/produtora/pedidos/${code}`, { method: 'PATCH', token: produtora, body: { pago: true } });
+  assert.equal(pago.body.pago, true);
+  assert.ok(pago.body.pagoEm);
+  assert.equal(pago.body.status, 1); // andamento não muda
+
+  const doCliente = (await call('/pedidos', { token: cliente })).body.find((o) => o.code === pedido.code);
+  assert.equal(doCliente.porProdutora['Sítio Boa Vista'].pago, true);
+  assert.equal(doCliente.porProdutora['Horta do Zé'].pago, false);
+  assert.equal(doCliente.pago, false); // falta a Horta
+  assert.equal(doCliente.makerPaid, undefined);
+
+  const desfeito = await call(`/produtora/pedidos/${code}`, { method: 'PATCH', token: produtora, body: { pago: false } });
+  assert.equal(desfeito.body.pago, false);
+});
+
+test('divisão do desconto fecha nos centavos', async () => {
+  const { makerShares } = await import('../src/orders.js');
+  const order = { discount: 10, items: [
+    { maker: 'A', price: 10, qtd: 1 }, { maker: 'B', price: 10, qtd: 1 }, { maker: 'C', price: 10, qtd: 1 },
+  ] };
+  const shares = Object.values(makerShares(order));
+  assert.deepEqual(shares.map((s) => s.desconto), [3.33, 3.33, 3.34]);
+  assert.equal(Math.round(shares.reduce((a, s) => a + s.valor, 0) * 100), 2000);
+});

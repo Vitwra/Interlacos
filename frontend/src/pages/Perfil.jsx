@@ -104,15 +104,31 @@ function Pedidos({ orders }) {
             <p className="muted small">{shortDate(o.createdAt)} · {makers} · {o.delivery === 'retirada' ? 'retirada' : 'entrega'}</p>
             <YarnProgress value={s.pct} color={s.color} />
             <div className="order-steps"><span>Recebido</span><span>Em preparo</span><span>A caminho</span><span>Entregue</span></div>
-            {o.makerStatus && new Set(Object.values(o.makerStatus)).size > 1 && (
-              <ul className="maker-status">
-                {Object.entries(o.makerStatus).map(([maker, st]) => (
-                  <li key={maker}><span className="dot" style={{ background: STATUS[st].chip }} />{maker}: <b>{STATUS[st].label}</b></li>
-                ))}
-              </ul>
+            {o.porProdutora && (
+              <div className="pay-box">
+                <p className="pay-title">Pagamento direto com {Object.keys(o.porProdutora).length > 1 ? 'cada produtora' : 'a produtora'}</p>
+                <ul className="maker-status">
+                  {Object.entries(o.porProdutora).map(([maker, p]) => {
+                    const st = o.makerStatus?.[maker] ?? o.status;
+                    return (
+                      <li key={maker}>
+                        <span className="dot" style={{ background: STATUS[st].chip }} title={STATUS[st].label} />
+                        <span className="pay-maker">{maker}</span>
+                        {Object.keys(o.porProdutora).length > 1 && <span className="muted small">{STATUS[st].label}</span>}
+                        <b className="pay-value">{formatBRL(p.valor)}</b>
+                        <span className={`pay-state${p.pago ? ' is-paid' : ''}`}>{p.pago ? 'Pago' : 'A pagar'}</span>
+                      </li>
+                    );
+                  })}
+                  {o.shipping > 0 && (
+                    <li><span className="dot" style={{ background: 'var(--line-soft)' }} /><span className="pay-maker">Frete</span><b className="pay-value">{formatBRL(o.shipping)}</b><span className="pay-state">na entrega</span></li>
+                  )}
+                </ul>
+              </div>
             )}
             <div className="order-foot">
               <span className="chip" style={{ background: s.chip, color: 'var(--ink)' }}>{s.label}</span>
+              {o.pago && <span className="chip paid-chip">Pago</span>}
               {o.status === 4 && (
                 <button
                   type="button"

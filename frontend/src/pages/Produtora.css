@@ -58,3 +58,10 @@
 .photo-pick:has(input:focus-visible) { outline: 3px solid var(--yarn-lilac-d); outline-offset: 2px; }
 .photo-pick.is-busy { opacity: .7; cursor: progress; }
 .product-preview .product-thumb { width: 100%; }
+
+/* pagamento recebido no encontro */
+.maker-payment {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+  margin-bottom: 14px; padding: 12px 16px; border-radius: 18px; background: var(--pink-bg);
+}
+.maker-payment.is-paid { background: #e6f0e4; }

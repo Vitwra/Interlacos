@@ -42,7 +42,7 @@ são repassadas para cá pelo proxy do Vite.
 | POST   | `/api/enderecos/:id/principal` | ✓ | Torna o endereço principal                      |
 | DELETE | `/api/enderecos/:id`     |  ✓    | Remove                                           |
 | GET    | `/api/produtora/pedidos` | produtora | Pedidos com itens da produtora              |
-| PATCH  | `/api/produtora/pedidos/:codigo` | produtora | `{ status: 1..4 }` (código com `encodeURIComponent`, ex.: `%231001`) |
+| PATCH  | `/api/produtora/pedidos/:codigo` | produtora | `{ status?: 1..4, pago?: true \| false }` (código com `encodeURIComponent`, ex.: `%231001`) |
 | GET    | `/api/produtora/produtos` | produtora | Produtos dela, inclusive pausados              |
 | POST   | `/api/produtora/produtos` | produtora | `{ name, desc, category, price, stock, perishable?, kind?, bg?, active? }` |
 | PUT    | `/api/produtora/produtos/:id` | produtora | Troca só os campos enviados (ex.: `{ stock: 0 }`, `{ active: false }`) |
@@ -68,8 +68,16 @@ entra com um deles ganha o link "Administração" no perfil (`/admin`), onde:
 
 - dá e tira acesso de produtora pelo site (sem mexer no `.env`);
 - cria, pausa e apaga cupons. O pedido aceita `cupom` e recalcula o desconto no
-  servidor; a prévia do carrinho não vale sozinha. O desconto sai do total do
-  cliente; a produtora continua vendo o valor cheio dos itens dela.
+  servidor; a prévia do carrinho não vale sozinha.
+
+## Pagamento
+
+Não passa pelo site: o cliente paga cada produtora no encontro semanal ou na entrega.
+Cada pedido mostra quanto pagar a cada uma (`porProdutora`). O desconto do cupom é
+dividido na proporção do valor dos itens de cada produtora (em centavos; a sobra do
+arredondamento fica com a última). O frete aparece à parte, pago na entrega.
+A produtora registra o recebimento com `PATCH /api/produtora/pedidos/:codigo { pago: true }`
+(e pode desfazer com `false`); o pedido fica "Pago" quando todas registraram.
 
 ## Contas de produtora
 

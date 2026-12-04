@@ -17,9 +17,51 @@ export function ensureMakerStatus(order) {
   return order;
 }
 
+/**
+ * Quanto o cliente paga a cada produtora (o pagamento é feito direto com elas).
+ * O desconto do cupom é dividido na proporção do valor dos itens de cada uma;
+ * a conta é feita em centavos e a sobra do arredondamento fica com a última.
+ * O frete não entra aqui.
+ * @returns {Record<string, { itens: number, desconto: number, valor: number }>}
+ */
+export function makerShares(order) {
+  const cents = (n) => Math.round(n * 100);
+  const makers = [...new Set(order.items.map((i) => i.maker))];
+  const itemCents = Object.fromEntries(makers.map((m) => [
+    m, order.items.filter((i) => i.maker === m).reduce((sum, i) => sum + cents(i.price) * i.qtd, 0),
+  ]));
+  const totalItems = Object.values(itemCents).reduce((a, b) => a + b, 0);
+  const totalDiscount = cents(order.discount ?? 0);
+
+  let given = 0;
+  return Object.fromEntries(makers.map((m, idx) => {
+    const share = idx === makers.length - 1
+      ? totalDiscount - given
+      : Math.floor((totalDiscount * itemCents[m]) / (totalItems || 1));
+    given += share;
+    return [m, { itens: itemCents[m] / 100, desconto: share / 100, valor: (itemCents[m] - share) / 100 }];
+  }));
+}
+
+/** Pagamento registrado por cada produtora: { [produtora]: { pago, em } }. */
+export function paymentsOf(order) {
+  order.makerPaid ??= {};
+  return Object.fromEntries(Object.keys(makerShares(order)).map((m) => [
+    m, { pago: !!order.makerPaid[m]?.pago, em: order.makerPaid[m]?.em ?? null },
+  ]));
+}
+
 /** Pedido como o cliente vê. */
 export function toCustomerOrder(order) {
   ensureMakerStatus(order);
-  const { userId, ...rest } = order;
-  return { ...rest, statusLabel: STATUS[order.status] };
+  const { userId, makerPaid, ...rest } = order;
+  const shares = makerShares(order);
+  const payments = paymentsOf(order);
+  const porProdutora = Object.fromEntries(Object.keys(shares).map((m) => [m, { ...shares[m], ...payments[m] }]));
+  return {
+    ...rest,
+    statusLabel: STATUS[order.status],
+    porProdutora,
+    pago: Object.values(payments).every((p) => p.pago),
+  };
 }

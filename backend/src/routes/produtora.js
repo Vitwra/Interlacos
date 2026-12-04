@@ -7,7 +7,7 @@ import { toPublicProduct } from './produtos.js';
 import { MAX_PHOTO_BYTES, PHOTO_TYPES, sniffImage } from '../uploads.js';
 import { HttpError } from '../errors.js';
 import { requireAuth, requireMaker } from '../auth.js';
-import { STATUS, ensureMakerStatus } from '../orders.js';
+import { STATUS, ensureMakerStatus, makerShares, paymentsOf } from '../orders.js';
 
 /** O pedido como a produtora vê: só os itens dela e o contato de quem comprou. */
 function toMakerOrder(db, order, maker) {
@@ -15,6 +15,8 @@ function toMakerOrder(db, order, maker) {
   const items = order.items.filter((i) => i.maker === maker);
   const customer = db.data.users.find((u) => u.id === order.userId);
   const status = order.makerStatus[maker];
+  const share = makerShares(order)[maker];
+  const payment = paymentsOf(order)[maker];
   return {
     code: order.code,
     createdAt: order.createdAt,
@@ -22,6 +24,11 @@ function toMakerOrder(db, order, maker) {
     address: order.address ?? null,
     items,
     subtotal: items.reduce((sum, i) => sum + i.price * i.qtd, 0),
+    desconto: share.desconto, // parte dela no cupom
+    aReceber: share.valor,    // o que cobrar do cliente
+    cupom: order.coupon?.codigo ?? null,
+    pago: payment.pago,
+    pagoEm: payment.em,
     status,
     statusLabel: STATUS[status],
     otherMakers: Object.keys(order.makerStatus).filter((m) => m !== maker),
@@ -89,17 +96,23 @@ export default function produtoraRouter(db) {
     res.json(mine);
   });
 
-  // PATCH /api/produtora/pedidos/:codigo { status: 1..4 }
+  // PATCH /api/produtora/pedidos/:codigo { status?: 1..4, pago?: true | false }
   // O código tem "#": no navegador use encodeURIComponent('#1001').
   router.patch('/pedidos/:codigo', (req, res) => {
     const order = db.data.orders.find((o) => o.code === req.params.codigo && o.items.some((i) => i.maker === req.maker));
     if (!order) throw new HttpError(404, 'Pedido não encontrado.');
 
-    const { status } = req.body ?? {};
-    if (!STATUS[status]) throw new HttpError(400, 'Andamento inválido.');
+    const { status, pago } = req.body ?? {};
+    if (status === undefined && pago === undefined) throw new HttpError(400, 'Nada para mudar.');
+    if (status !== undefined && !STATUS[status]) throw new HttpError(400, 'Andamento inválido.');
+    if (pago !== undefined && typeof pago !== 'boolean') throw new HttpError(400, 'Pagamento inválido.');
 
     ensureMakerStatus(order);
-    order.makerStatus[req.maker] = status;
+    if (status !== undefined) order.makerStatus[req.maker] = status;
+    if (pago !== undefined) {
+      order.makerPaid ??= {};
+      order.makerPaid[req.maker] = pago ? { pago: true, em: new Date().toISOString() } : { pago: false, em: null };
+    }
     ensureMakerStatus(order); // recalcula o geral
     db.save();
     res.json(toMakerOrder(db, order, req.maker));

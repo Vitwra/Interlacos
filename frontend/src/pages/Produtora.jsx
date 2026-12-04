@@ -24,9 +24,12 @@ const NEXT_ACTION_PICKUP = { 1: 'Começar o preparo', 2: 'Pronto para retirada',
 
 const FILTERS = [
   { id: 'abertos', label: 'Em aberto', test: (o) => o.status < 4 },
+  { id: 'receber', label: 'A receber', test: (o) => !o.pago },
   { id: 'entregues', label: 'Entregues', test: (o) => o.status === 4 },
   { id: 'todos', label: 'Todos', test: () => true },
 ];
+
+const dayMonth = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 
 const dateTime = (iso) =>
   new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(' de ', ' ');
@@ -36,10 +39,11 @@ function OrderCard({ order, onChange }) {
   const s = STATUS[order.status];
   const actions = order.delivery === 'retirada' ? NEXT_ACTION_PICKUP : NEXT_ACTION;
 
-  const move = async (status) => {
+  // change: { status } ou { pago }
+  const send = async (change) => {
     setState({ busy: true, error: '' });
     try {
-      await onChange(order.code, status);
+      await onChange(order.code, change);
       setState({ busy: false, error: '' });
     } catch (err) {
       setState({ busy: false, error: err.message });
@@ -50,7 +54,7 @@ function OrderCard({ order, onChange }) {
     <article className="card order maker-order">
       <div className="order-head">
         <h3>Pedido {order.code}</h3>
-        <span className="price">{formatBRL(order.subtotal)}</span>
+        <span className="price" title="O que cobrar do cliente">{formatBRL(order.aReceber)}</span>
       </div>
       <p className="muted small">{dateTime(order.createdAt)}</p>
 
@@ -75,19 +79,39 @@ function OrderCard({ order, onChange }) {
         <p className="small muted">Este pedido também tem itens de {order.otherMakers.join(', ')}.</p>
       )}
 
+      <div className={`maker-payment${order.pago ? ' is-paid' : ''}`}>
+        <div>
+          <p>
+            {order.pago ? 'Recebido' : 'A receber'}: <b>{formatBRL(order.aReceber)}</b>
+            {order.pago && order.pagoEm && <span className="muted small"> · em {dayMonth(order.pagoEm)}</span>}
+          </p>
+          {order.desconto > 0 && (
+            <p className="muted small">
+              Itens {formatBRL(order.subtotal)} − sua parte do cupom {order.cupom} {formatBRL(order.desconto)}
+            </p>
+          )}
+        </div>
+        {order.pago ? (
+          <button type="button" className="link-btn" disabled={state.busy} onClick={() => send({ pago: false })}>Desfazer</button>
+        ) : (
+          <button type="button" className="btn btn-soft" disabled={state.busy} onClick={() => send({ pago: true })}>Recebi o pagamento</button>
+        )}
+      </div>
+
       <YarnProgress value={s.pct} color={s.color} />
       <div className="order-steps"><span>Recebido</span><span>Em preparo</span><span>A caminho</span><span>Entregue</span></div>
 
       <div className="order-foot">
         <span className="chip" style={{ background: s.chip, color: 'var(--ink)' }}>{s.label}</span>
+        {order.pago && <span className="chip paid-chip">Pago</span>}
         {state.error && <span className="form-error" role="alert">{state.error}</span>}
         {order.status > 1 && (
-          <button type="button" className="link-btn" disabled={state.busy} onClick={() => move(order.status - 1)}>
+          <button type="button" className="link-btn" disabled={state.busy} onClick={() => send({ status: order.status - 1 })}>
             Voltar etapa
           </button>
         )}
         {order.status < 4 && (
-          <button type="button" className="btn btn-primary" disabled={state.busy} onClick={() => move(order.status + 1)}>
+          <button type="button" className="btn btn-primary" disabled={state.busy} onClick={() => send({ status: order.status + 1 })}>
             {state.busy ? 'Salvando…' : actions[order.status]}
           </button>
         )}
@@ -114,15 +138,15 @@ export default function Produtora() {
 
   if (user.role !== 'produtora') return <Navigate to="/perfil" replace />;
 
-  const changeStatus = async (code, status) => {
-    const updated = await api(`/produtora/pedidos/${encodeURIComponent(code)}`, { method: 'PATCH', token, body: { status } });
+  const changeOrder = async (code, change) => {
+    const updated = await api(`/produtora/pedidos/${encodeURIComponent(code)}`, { method: 'PATCH', token, body: change });
     setData((d) => ({ ...d, orders: d.orders.map((o) => (o.code === code ? updated : o)) }));
   };
 
   const { test } = FILTERS.find((f) => f.id === filter);
   const shown = data.orders.filter(test);
   const open = data.orders.filter((o) => o.status < 4);
-  const openTotal = open.reduce((sum, o) => sum + o.subtotal, 0);
+  const toReceive = data.orders.filter((o) => !o.pago).reduce((sum, o) => sum + o.aReceber, 0);
 
   return (
     <>
@@ -144,7 +168,7 @@ export default function Produtora() {
             <h1>{user.maker}</h1>
             <p className="muted">
               {data.status === 'ready'
-                ? `${open.length} ${open.length === 1 ? 'pedido em aberto' : 'pedidos em aberto'} · ${formatBRL(openTotal)} a receber`
+                ? `${open.length} ${open.length === 1 ? 'pedido em aberto' : 'pedidos em aberto'} · ${formatBRL(toReceive)} a receber`
                 : 'Carregando seus pedidos…'}
             </p>
           </div>
@@ -197,7 +221,7 @@ export default function Produtora() {
               <p className="muted">{filter === 'abertos' ? 'Nenhum pedido esperando por você agora.' : 'Os pedidos aparecem aqui assim que alguém comprar.'}</p>
             </div>
           )}
-          {shown.map((o) => <OrderCard key={o.code} order={o} onChange={changeStatus} />)}
+          {shown.map((o) => <OrderCard key={o.code} order={o} onChange={changeOrder} />)}
         </div>
         </>)}
       </main>
