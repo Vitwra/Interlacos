@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth, initialOf } from '../context/AuthContext';
 import { Logo } from '../components/Header';
 import Doodle from '../components/Doodle';
 import { YarnPath, YarnProgress } from '../components/Yarn';
@@ -115,28 +116,66 @@ function Enderecos() {
 }
 
 function Dados() {
-  const [saved, setSaved] = useState(false);
+  const { user, updateProfile } = useAuth();
+  const [form, setForm] = useState({ nome: user.name, telefone: user.phone ?? '' });
+  const [state, setState] = useState({ busy: false, saved: false, error: '' });
+
+  const update = (field) => (e) => {
+    setForm({ ...form, [field]: e.target.value });
+    setState((s) => ({ ...s, saved: false }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.nome.trim()) {
+      setState({ busy: false, saved: false, error: 'Informe seu nome.' });
+      return;
+    }
+    setState({ busy: true, saved: false, error: '' });
+    try {
+      await updateProfile({ nome: form.nome.trim(), telefone: form.telefone.trim() || null });
+      setState({ busy: false, saved: true, error: '' });
+    } catch (err) {
+      setState({ busy: false, saved: false, error: err.message });
+    }
+  };
+
   return (
     <>
       <h2 className="panel-title">Dados da conta</h2>
-      <form className="card data-form" onSubmit={(e) => { e.preventDefault(); setSaved(true); }}>
-        <div className="field"><label htmlFor="pn">Nome</label><input id="pn" className="input" defaultValue="Vitor" autoComplete="name" /></div>
-        <div className="field"><label htmlFor="pe">E-mail</label><input id="pe" type="email" className="input" placeholder="voce@email.com" autoComplete="email" /></div>
-        <div className="field"><label htmlFor="pt">Celular</label><input id="pt" type="tel" className="input" placeholder="(00) 9 0000-0000" autoComplete="tel" /></div>
+      <form className="card data-form" onSubmit={handleSubmit} noValidate>
+        <div className="field"><label htmlFor="pn">Nome</label><input id="pn" className="input" value={form.nome} onChange={update('nome')} autoComplete="name" /></div>
+        <div className="field">
+          <label htmlFor="pe">E-mail</label>
+          <input id="pe" type="email" className="input" value={user.email} readOnly aria-describedby="pe-hint" />
+          <small id="pe-hint" className="muted small">O e-mail é usado para entrar e não pode ser trocado por aqui.</small>
+        </div>
+        <div className="field"><label htmlFor="pt">Celular</label><input id="pt" type="tel" className="input" value={form.telefone} onChange={update('telefone')} placeholder="(00) 9 0000-0000" autoComplete="tel" /></div>
         <div className="data-actions">
-          <button type="submit" className="btn btn-primary">Salvar alterações</button>
-          {saved && <span className="saved" role="status">Alterações salvas!</span>}
+          <button type="submit" className="btn btn-primary" disabled={state.busy}>{state.busy ? 'Salvando…' : 'Salvar alterações'}</button>
+          {state.saved && <span className="saved" role="status">Alterações salvas!</span>}
+          {state.error && <span className="form-error" role="alert">{state.error}</span>}
         </div>
       </form>
     </>
   );
 }
 
+const monthYear = (iso) =>
+  new Date(iso).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace(' de ', ' ');
+
 const PANELS = { pedidos: Pedidos, favoritos: Favoritos, receitas: Receitas, enderecos: Enderecos, dados: Dados };
 
 export default function Perfil() {
   const { count } = useCart();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [tab, setTab] = useState('pedidos');
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
   const Panel = PANELS[tab];
 
   return (
@@ -154,10 +193,10 @@ export default function Perfil() {
           <svg className="greeting-yarn" viewBox="0 0 1200 200" preserveAspectRatio="none" aria-hidden="true">
             <YarnPath color="lilac" width={10} shine={false} d="M620 210 C700 120 820 190 900 110 S1040 20 1210 60" />
           </svg>
-          <div className="greeting-avatar">V</div>
+          <div className="greeting-avatar" aria-hidden="true">{initialOf(user)}</div>
           <div className="greeting-text">
-            <h1>Oi, Vitor!</h1>
-            <p className="muted">Cliente desde jan. 2026 · {ORDERS.length} pedidos · 2 receitas salvas</p>
+            <h1>Oi, {user.name.split(' ')[0]}!</h1>
+            <p className="muted">Cliente desde {monthYear(user.createdAt)} · {ORDERS.length} pedidos · 2 receitas salvas</p>
           </div>
           <Doodle kind="cowHappy" size={120} className="greeting-cow" />
         </section>
@@ -176,12 +215,12 @@ export default function Perfil() {
                 {m.label}
               </button>
             ))}
-            <Link to="/login" className="menu-item logout">Sair</Link>
+            <button type="button" className="menu-item logout" onClick={handleLogout}>Sair</button>
           </nav>
 
           <div className="profile-panel">
             <Panel />
-            <p className="sample-note">Pedidos e dados de exemplo.</p>
+            {tab !== 'dados' && <p className="sample-note">Pedidos, favoritos e endereços ainda são de exemplo.</p>}
           </div>
         </div>
       </main>

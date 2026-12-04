@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Logo, CartIcon } from '../components/Header';
+import { Logo, CartIcon, AccountLink } from '../components/Header';
 import ProductCard from '../components/ProductCard';
 import Doodle from '../components/Doodle';
 import { YarnUnderline } from '../components/Yarn';
@@ -46,7 +46,7 @@ export default function Catalogo() {
         </div>
         <div className="header-actions">
           <Link to="/carrinho" className="btn btn-primary"><CartIcon /> Carrinho · {count}</Link>
-          <Link to="/perfil" className="avatar" aria-label="Meu perfil">V</Link>
+          <AccountLink />
         </div>
       </header>
 

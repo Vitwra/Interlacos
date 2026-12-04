@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import Doodle, { DoodleGroup } from '../components/Doodle';
 import { YarnPath } from '../components/Yarn';
 import './Login.css';
@@ -20,7 +21,10 @@ function YarnBackground() {
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { user, status, login, register } = useAuth();
   const [mode, setMode] = useState('login');
+  const [busy, setBusy] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [form, setForm] = useState({ nome: '', email: '', senha: '' });
   const [error, setError] = useState('');
@@ -28,7 +32,10 @@ export default function Login() {
 
   const update = (field) => (e) => setForm({ ...form, [field]: e.target.value });
 
-  const handleSubmit = (e) => {
+  // Volta para a página que pediu o login (ex.: /perfil), ou vai para o perfil.
+  const destination = location.state?.from || '/perfil';
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.email.includes('@') || form.senha.length < 6 || (!isLogin && !form.nome.trim())) {
       setError(isLogin
@@ -37,9 +44,19 @@ export default function Login() {
       return;
     }
     setError('');
-    // TODO: chamar a API do backend (POST /auth/login ou /auth/cadastro).
-    navigate('/perfil');
+    setBusy(true);
+    try {
+      if (isLogin) await login(form.email.trim(), form.senha);
+      else await register(form.nome.trim(), form.email.trim(), form.senha);
+      navigate(destination, { replace: true });
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
   };
+
+  // Quem já está logado não precisa ver esta tela.
+  if (status === 'ready' && user && !busy) return <Navigate to={destination} replace />;
 
   return (
     <main className="login-page">
@@ -94,8 +111,8 @@ export default function Login() {
 
         {error && <p className="form-error" role="alert">{error}</p>}
 
-        <button type="submit" className="btn btn-primary btn-lg btn-block">
-          {isLogin ? 'Entrar' : 'Criar minha conta'}
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy} aria-busy={busy}>
+          {busy ? (isLogin ? 'Entrando…' : 'Criando sua conta…') : (isLogin ? 'Entrar' : 'Criar minha conta')}
         </button>
 
         <div className="or"><span />ou<span /></div>

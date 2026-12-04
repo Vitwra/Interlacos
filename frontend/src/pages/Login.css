@@ -29,7 +29,6 @@
   background: var(--sand); color: var(--brown); font-size: 14px; font-weight: 700; cursor: pointer;
 }
 .forgot { align-self: flex-end; margin-top: -6px; font-size: 14px; font-weight: 700; }
-.form-error { background: var(--pink-bg); color: #7d2a3c; padding: 10px 14px; border-radius: 14px; font-size: 14px; font-weight: 600; }
 
 .or { display: flex; align-items: center; gap: 12px; color: var(--ink-muted); font-size: 14px; }
 .or span { flex: 1; height: 2px; background: var(--line-soft); }

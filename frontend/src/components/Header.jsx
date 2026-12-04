@@ -1,5 +1,6 @@
 import { Link, NavLink } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import { useAuth, initialOf } from '../context/AuthContext';
 import Doodle from './Doodle';
 import './components.css';
 
@@ -22,6 +23,18 @@ export function CartIcon() {
   );
 }
 
+/** Avatar com a inicial de quem está logado, ou o botão "Entrar". */
+export function AccountLink() {
+  const { user, status } = useAuth();
+  if (status === 'checking') return <span className="avatar" aria-hidden="true" />;
+  if (!user) return <Link to="/login" className="btn btn-primary">Entrar</Link>;
+  return (
+    <Link to="/perfil" className="avatar" aria-label={`Meu perfil (${user.name})`} title={user.name}>
+      {initialOf(user)}
+    </Link>
+  );
+}
+
 export default function Header({ showNav = true }) {
   const { count } = useCart();
   return (
@@ -40,8 +53,7 @@ export default function Header({ showNav = true }) {
           <CartIcon />
           {count > 0 && <span className="badge">{count}</span>}
         </Link>
-        <Link to="/perfil" className="avatar" aria-label="Meu perfil">V</Link>
-        <Link to="/login" className="btn btn-primary">Entrar</Link>
+        <AccountLink />
       </div>
     </header>
   );

@@ -129,3 +129,10 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* enquanto confere a sessão salva */
+.auth-checking { min-height: 60vh; display: grid; place-items: center; color: var(--ink-muted); font-weight: 700; }
+.btn:disabled { opacity: .65; cursor: progress; }
+
+/* mensagem de erro de formulário */
+.form-error { background: var(--pink-bg); color: #7d2a3c; padding: 10px 14px; border-radius: 14px; font-size: 14px; font-weight: 600; }
