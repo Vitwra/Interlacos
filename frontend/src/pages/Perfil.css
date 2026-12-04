@@ -79,3 +79,28 @@
 .order-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 40px 24px; }
 .order-empty .empty-title { font-family: var(--font-title); font-size: 24px; }
 .order-empty .btn { margin-top: 10px; }
+
+/* favoritos com coração e botão */
+.fav { position: relative; }
+.fav-link { display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: var(--ink); }
+.fav-link:hover { color: var(--ink); }
+.fav-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.fav-foot .btn { padding: 8px 14px; font-size: 14px; }
+
+/* endereços */
+.address-card { padding: 20px 24px; }
+.address-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.address-head h3 { font-size: 20px; }
+.address-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; }
+.link-btn { border: 0; background: none; padding: 0; cursor: pointer; color: var(--brown); font-weight: 700; text-decoration: underline; }
+.link-btn.danger { color: var(--wine); }
+.address-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 16px; }
+.address-form .wide { grid-column: 1 / -1; }
+.check { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--wine); }
+.maker-link { color: var(--wine); }
+
+/* andamento por produtora, quando estão em etapas diferentes */
+.maker-status { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+.maker-status li { display: flex; align-items: center; gap: 6px; }
+.maker-status .dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(74,58,51,.25); }

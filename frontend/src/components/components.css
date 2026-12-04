@@ -83,3 +83,14 @@
   .site-header { justify-content: center; }
   .site-nav { order: 3; width: 100%; justify-content: center; }
 }
+
+/* favoritar */
+.fav-btn {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+  width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; background: var(--surface);
+  box-shadow: 0 2px 0 var(--line-soft); transition: transform .15s;
+}
+.fav-btn:hover { transform: scale(1.08); }
+.fav-btn svg { width: 22px; height: 22px; fill: none; stroke: var(--wine); stroke-width: 2; stroke-linejoin: round; }
+.fav-btn.is-on svg { fill: var(--yarn-pink); stroke: var(--wine); }

@@ -32,10 +32,38 @@ são repassadas para cá pelo proxy do Vite.
 | PATCH  | `/api/auth/eu`           |  ✓    | `{ nome?, telefone? }`                           |
 | GET    | `/api/pedidos`           |  ✓    | Pedidos do usuário                               |
 | GET    | `/api/pedidos/:codigo`   |  ✓    | Um pedido                                        |
-| POST   | `/api/pedidos`           |  ✓    | `{ itens: [{ id, qtd }], entrega: "entrega" \| "retirada" }` |
+| POST   | `/api/pedidos`           |  ✓    | `{ itens: [{ id, qtd }], entrega: "entrega" \| "retirada", enderecoId? }` (endereço obrigatório na entrega) |
+| GET    | `/api/favoritos`         |  ✓    | Ids dos produtos favoritos                       |
+| PUT    | `/api/favoritos/:id`     |  ✓    | Favorita um produto                              |
+| DELETE | `/api/favoritos/:id`     |  ✓    | Desfavorita                                      |
+| GET    | `/api/enderecos`         |  ✓    | Endereços do usuário                             |
+| POST   | `/api/enderecos`         |  ✓    | `{ apelido?, rua, complemento?, bairro, cidade, uf, cep, principal? }` |
+| PUT    | `/api/enderecos/:id`     |  ✓    | Altera um endereço (mesmos campos)               |
+| POST   | `/api/enderecos/:id/principal` | ✓ | Torna o endereço principal                      |
+| DELETE | `/api/enderecos/:id`     |  ✓    | Remove                                           |
+| GET    | `/api/produtora/pedidos` | produtora | Pedidos com itens da produtora              |
+| PATCH  | `/api/produtora/pedidos/:codigo` | produtora | `{ status: 1..4 }` (código com `encodeURIComponent`, ex.: `%231001`) |
+
+As rotas de endereço devolvem a lista inteira atualizada. `GET /api/auth/eu` também
+traz `favorites`, `addresses`, `role` (`cliente` ou `produtora`) e `maker`.
 
 Rotas com login esperam o cabeçalho `Authorization: Bearer <token>`.
 Erros voltam como `{ "erro": "mensagem" }`.
+
+## Contas de produtora
+
+Defina no `.env` quais e-mails são de produtora e de qual produtora (o nome igual ao
+dos produtos):
+
+```
+PRODUTORAS=boavista@exemplo.test:Sítio Boa Vista;horta@exemplo.test:Horta do Zé
+```
+
+A pessoa cria a conta normalmente no site com esse e-mail e ganha o link
+"Área da produtora" no perfil. Lá ela vê só os itens dela em cada pedido, o contato
+de quem comprou e muda o andamento (Recebido → Em preparo → A caminho → Entregue).
+Cada produtora tem o próprio andamento; para o cliente, o pedido anda no ritmo da
+produtora mais atrasada. Reinicie o servidor depois de mudar o `.env`.
 
 ## Estrutura
 
@@ -45,8 +73,9 @@ src/
   app.js           monta o Express (rotas, CORS, erros)
   db.js            leitura e gravação do data/db.json
   auth.js          senhas (scrypt), sessões e o middleware de login
+  orders.js        andamento do pedido (por produtora)
   data/seed.js     produtos, categorias, produtoras e frete iniciais
-  routes/          produtos, auth, pedidos
+  routes/          produtos, auth, pedidos, conta (favoritos e endereços), produtora
 test/api.test.js   testes com node:test
 ```
 

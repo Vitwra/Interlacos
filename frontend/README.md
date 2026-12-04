@@ -20,6 +20,7 @@ npm run build    # gera a versão de produção em dist/
 | `/produtos`  | Catálogo com abas (`?categoria=bolsas`) e busca         |
 | `/carrinho`  | Carrinho agrupado por produtora, entrega ou retirada    |
 | `/perfil`    | Pedidos, favoritos, receitas, endereços, dados          |
+| `/produtora` | Pedidos recebidos pela produtora e andamento (só contas de produtora) |
 
 ## Onde mexer
 
@@ -34,10 +35,10 @@ npm run build    # gera a versão de produção em dist/
 
 ## Backend
 
-Catálogo, login, cadastro, "Dados da conta", finalização da compra e "Meus pedidos"
-usam a API de `../backend`. Suba os dois
+Catálogo, login, cadastro, perfil (pedidos, favoritos, endereços, dados), finalização
+da compra e área da produtora usam a API de `../backend`. Suba os dois
 (`npm run dev` em cada pasta); o Vite repassa `/api` para a porta 3001.
 Para outro endereço, defina `VITE_API_URL` (ex.: `https://minha-api.com/api`).
 
-Favoritos, receitas e endereços do perfil ainda são de exemplo. O carrinho fica no
+As receitas do perfil ainda são de exemplo. O carrinho fica no
 navegador (`localStorage`) até virar pedido.

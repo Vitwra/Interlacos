@@ -31,7 +31,7 @@ export default function authRouter(db) {
     db.data.users.push(user);
     db.save();
 
-    res.status(201).json({ token: createSession(db, user.id), usuario: publicUser(user) });
+    res.status(201).json({ token: createSession(db, user.id), usuario: publicUser(db, user) });
   });
 
   // POST /api/auth/login { email, senha }
@@ -43,7 +43,7 @@ export default function authRouter(db) {
     if (!user || typeof senha !== 'string' || !checkPassword(senha, user.passwordHash)) {
       throw new HttpError(401, 'E-mail ou senha incorretos.');
     }
-    res.json({ token: createSession(db, user.id), usuario: publicUser(user) });
+    res.json({ token: createSession(db, user.id), usuario: publicUser(db, user) });
   });
 
   router.post('/sair', auth, (req, res) => {
@@ -52,7 +52,7 @@ export default function authRouter(db) {
   });
 
   // GET /api/auth/eu → dados de quem está logado
-  router.get('/eu', auth, (req, res) => res.json(publicUser(req.user)));
+  router.get('/eu', auth, (req, res) => res.json(publicUser(db, req.user)));
 
   // PATCH /api/auth/eu { nome?, telefone? }
   router.patch('/eu', auth, (req, res) => {
@@ -66,7 +66,7 @@ export default function authRouter(db) {
       req.user.phone = telefone?.trim() || null;
     }
     db.save();
-    res.json(publicUser(req.user));
+    res.json(publicUser(db, req.user));
   });
 
   return router;

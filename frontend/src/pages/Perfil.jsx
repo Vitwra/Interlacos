@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { useProducts } from '../context/ProductsContext';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import AddressForm, { AddressText } from '../components/AddressForm';
+import FavoriteButton from '../components/FavoriteButton';
 import { useAuth, initialOf } from '../context/AuthContext';
 import { Logo } from '../components/Header';
 import Doodle from '../components/Doodle';
@@ -27,7 +29,6 @@ const STATUS = {
   4: { label: 'Entregue', chip: 'var(--sage)', color: 'sage', pct: 100 },
 };
 
-const FAVORITE_IDS = ['b1', 'l2', 'h2'];
 
 const shortDate = (iso) =>
   new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ de /g, ' ');
@@ -102,6 +103,13 @@ function Pedidos({ orders }) {
             <p className="muted small">{shortDate(o.createdAt)} · {makers} · {o.delivery === 'retirada' ? 'retirada' : 'entrega'}</p>
             <YarnProgress value={s.pct} color={s.color} />
             <div className="order-steps"><span>Recebido</span><span>Em preparo</span><span>A caminho</span><span>Entregue</span></div>
+            {o.makerStatus && new Set(Object.values(o.makerStatus)).size > 1 && (
+              <ul className="maker-status">
+                {Object.entries(o.makerStatus).map(([maker, st]) => (
+                  <li key={maker}><span className="dot" style={{ background: STATUS[st].chip }} />{maker}: <b>{STATUS[st].label}</b></li>
+                ))}
+              </ul>
+            )}
             <div className="order-foot">
               <span className="chip" style={{ background: s.chip, color: 'var(--ink)' }}>{s.label}</span>
               {o.status === 4 && (
@@ -123,17 +131,43 @@ function Pedidos({ orders }) {
 
 function Favoritos() {
   const { getProduct } = useProducts();
-  const FAVORITES = FAVORITE_IDS.map(getProduct).filter(Boolean);
+  const { user } = useAuth();
+  const { add, has } = useCart();
+  const favorites = user.favorites.map(getProduct).filter(Boolean);
+
+  if (favorites.length === 0) {
+    return (
+      <>
+        <h2 className="panel-title">Favoritos</h2>
+        <div className="card order-empty">
+          <Doodle kind="berry" size={90} />
+          <p className="empty-title">Nenhum favorito ainda</p>
+          <p className="muted">Toque no coraçãozinho dos produtos para guardar aqui o que você gostou.</p>
+          <Link to="/produtos" className="btn btn-primary">Ver produtos</Link>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <h2 className="panel-title">Favoritos</h2>
       <div className="fav-grid">
-        {FAVORITES.map((p) => (
-          <Link to="/produtos" className="card fav" key={p.id}>
-            <span className="fav-thumb" style={{ background: p.bg }}><Doodle kind={p.kind} size="50%" /></span>
-            <span className="fav-name">{p.name}</span>
-            <span className="price">{formatBRL(p.price)}</span>
-          </Link>
+        {favorites.map((p) => (
+          <article className="card fav" key={p.id}>
+            <FavoriteButton product={p} />
+            <Link to={`/produtos?categoria=${p.category}`} className="fav-link">
+              <span className="fav-thumb" style={{ background: p.bg }}><Doodle kind={p.kind} size="50%" /></span>
+              <span className="fav-name">{p.name}</span>
+            </Link>
+            <span className="muted small">por {p.maker}</span>
+            <div className="fav-foot">
+              <span className="price">{formatBRL(p.price)}</span>
+              <button type="button" className={`btn ${has(p.id) ? 'btn-added' : 'btn-primary'}`} onClick={() => add(p.id)} disabled={p.stock === 0}>
+                {p.stock === 0 ? 'Esgotado' : has(p.id) ? '+1' : 'Adicionar'}
+              </button>
+            </div>
+          </article>
         ))}
       </div>
     </>
@@ -158,14 +192,55 @@ function Receitas() {
 }
 
 function Enderecos() {
+  const { user, addressRequest } = useAuth();
+  const addresses = user.addresses;
+  // null: só a lista · 'novo': formulário vazio · id: editando aquele endereço
+  const [editing, setEditing] = useState(addresses.length === 0 ? 'novo' : null);
+  const [error, setError] = useState('');
+
+  const run = async (path, method) => {
+    setError('');
+    try { await addressRequest(path, method); } catch (err) { setError(err.message); }
+  };
+
   return (
     <>
       <h2 className="panel-title">Endereços</h2>
-      <div className="card">
-        <span className="chip" style={{ background: 'var(--butter)' }}>Principal</span>
-        <p className="address">Rua do exemplo, 123 · Centro<br />João Monlevade, MG</p>
-      </div>
-      <button type="button" className="add-dashed">+ Adicionar endereço</button>
+      {addresses.length === 0 && <p className="muted">Cadastre um endereço para receber seus pedidos em casa.</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+
+      {addresses.map((a) => (editing === a.id ? (
+        <AddressForm
+          key={a.id}
+          initial={a}
+          onCancel={() => setEditing(null)}
+          onSave={async (form) => { await addressRequest(`/${a.id}`, 'PUT', form); setEditing(null); }}
+        />
+      ) : (
+        <div className="card address-card" key={a.id}>
+          <div className="address-head">
+            <h3>{a.apelido}</h3>
+            {a.principal && <span className="chip" style={{ background: 'var(--butter)' }}>Principal</span>}
+          </div>
+          <p className="address"><AddressText address={a} /></p>
+          <div className="address-actions">
+            <button type="button" className="link-btn" onClick={() => setEditing(a.id)}>Editar</button>
+            {!a.principal && <button type="button" className="link-btn" onClick={() => run(`/${a.id}/principal`, 'POST')}>Tornar principal</button>}
+            <button type="button" className="link-btn danger" onClick={() => run(`/${a.id}`, 'DELETE')}>Remover</button>
+          </div>
+        </div>
+      )))}
+
+      {editing === 'novo' ? (
+        <AddressForm
+          initial={{ principal: addresses.length === 0 }}
+          submitLabel="Adicionar endereço"
+          onCancel={addresses.length ? () => setEditing(null) : undefined}
+          onSave={async (form) => { await addressRequest('', 'POST', form); setEditing(null); }}
+        />
+      ) : (
+        <button type="button" className="add-dashed" onClick={() => setEditing('novo')}>+ Adicionar endereço</button>
+      )}
     </>
   );
 }
@@ -225,7 +300,9 @@ export default function Perfil() {
   const { count } = useCart();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const [tab, setTab] = useState('pedidos');
+  const [params, setParams] = useSearchParams();
+  const tab = PANELS[params.get('aba')] ? params.get('aba') : 'pedidos';
+  const setTab = (id) => setParams(id === 'pedidos' ? {} : { aba: id }, { replace: true });
 
   const handleLogout = async () => {
     await logout();
@@ -271,12 +348,18 @@ export default function Perfil() {
                 {m.label}
               </button>
             ))}
+            {user.role === 'produtora' && (
+              <Link to="/produtora" className="menu-item maker-link">
+                <span className="dot" style={{ background: 'var(--wine)' }} />
+                Área da produtora
+              </Link>
+            )}
             <button type="button" className="menu-item logout" onClick={handleLogout}>Sair</button>
           </nav>
 
           <div className="profile-panel">
             <Panel orders={orders} />
-            {['favoritos', 'receitas', 'enderecos'].includes(tab) && <p className="sample-note">Esta parte ainda é de exemplo.</p>}
+            {tab === 'receitas' && <p className="sample-note">Esta parte ainda é de exemplo.</p>}
           </div>
         </div>
       </main>

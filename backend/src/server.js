@@ -1,7 +1,18 @@
 import { createApp } from './app.js';
 
 const port = Number(process.env.PORT) || 3001;
+/** PRODUTORAS="email:Nome da produtora;outro@email:Outra produtora" */
+function parseProdutoras(value = '') {
+  return Object.fromEntries(
+    value.split(';').map((pair) => pair.trim()).filter(Boolean).map((pair) => {
+      const i = pair.indexOf(':');
+      return [pair.slice(0, i), pair.slice(i + 1)];
+    }),
+  );
+}
+
 const app = createApp({
+  produtoras: parseProdutoras(process.env.PRODUTORAS),
   dbFile: process.env.DB_FILE || 'data/db.json',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
 });

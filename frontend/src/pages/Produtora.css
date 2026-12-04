@@ -1,0 +1,18 @@
+.maker-greeting { background: var(--sage); }
+.maker-greeting .kicker { font-weight: 700; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; color: #2f4a2d; }
+
+.maker-filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 28px 0 20px; }
+.chip-btn {
+  border: 2px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 999px; padding: 8px 16px; font-weight: 700; cursor: pointer;
+}
+.chip-btn.is-active { background: var(--pink-bg); border-color: var(--yarn-pink-d); }
+.chip-btn .tab-count { margin-left: 4px; color: var(--ink-muted); }
+
+.maker-list { display: flex; flex-direction: column; gap: 20px; }
+.maker-order-body { display: flex; flex-wrap: wrap; gap: 16px 32px; margin-bottom: 14px; }
+.maker-items { flex: 1 1 260px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.maker-customer { flex: 1 1 220px; padding: 12px 16px; border-radius: 18px; background: var(--bg); }
+.maker-customer .delivery { margin-top: 6px; }
+.maker-order .order-foot .link-btn { margin-left: auto; }
+.maker-order .order-foot .link-btn + .btn { margin-left: 0; }

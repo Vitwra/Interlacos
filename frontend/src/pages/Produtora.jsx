@@ -1,0 +1,187 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
+import { Logo } from '../components/Header';
+import Doodle from '../components/Doodle';
+import { YarnPath, YarnProgress } from '../components/Yarn';
+import Footer from '../components/Footer';
+import { AddressText } from '../components/AddressForm';
+import { useAuth } from '../context/AuthContext';
+import { formatBRL } from '../data/products';
+import { api } from '../api';
+import './Perfil.css';
+import './Produtora.css';
+
+const STATUS = {
+  1: { label: 'Recebido', chip: 'var(--pink)', color: 'pink', pct: 6 },
+  2: { label: 'Em preparo', chip: 'var(--butter)', color: 'butter', pct: 38 },
+  3: { label: 'A caminho', chip: 'var(--sky)', color: 'lilac', pct: 63 },
+  4: { label: 'Entregue', chip: 'var(--sage)', color: 'sage', pct: 100 },
+};
+// O que o botão principal faz em cada etapa.
+const NEXT_ACTION = { 1: 'Começar o preparo', 2: 'Saiu para entrega', 3: 'Marcar como entregue' };
+const NEXT_ACTION_PICKUP = { 1: 'Começar o preparo', 2: 'Pronto para retirada', 3: 'Retirado pelo cliente' };
+
+const FILTERS = [
+  { id: 'abertos', label: 'Em aberto', test: (o) => o.status < 4 },
+  { id: 'entregues', label: 'Entregues', test: (o) => o.status === 4 },
+  { id: 'todos', label: 'Todos', test: () => true },
+];
+
+const dateTime = (iso) =>
+  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(' de ', ' ');
+
+function OrderCard({ order, onChange }) {
+  const [state, setState] = useState({ busy: false, error: '' });
+  const s = STATUS[order.status];
+  const actions = order.delivery === 'retirada' ? NEXT_ACTION_PICKUP : NEXT_ACTION;
+
+  const move = async (status) => {
+    setState({ busy: true, error: '' });
+    try {
+      await onChange(order.code, status);
+      setState({ busy: false, error: '' });
+    } catch (err) {
+      setState({ busy: false, error: err.message });
+    }
+  };
+
+  return (
+    <article className="card order maker-order">
+      <div className="order-head">
+        <h3>Pedido {order.code}</h3>
+        <span className="price">{formatBRL(order.subtotal)}</span>
+      </div>
+      <p className="muted small">{dateTime(order.createdAt)}</p>
+
+      <div className="maker-order-body">
+        <ul className="maker-items">
+          {order.items.map((i) => (
+            <li key={i.id}><b>{i.qtd}×</b> {i.name} <span className="muted">· {formatBRL(i.price * i.qtd)}</span></li>
+          ))}
+        </ul>
+        <div className="maker-customer">
+          <p><b>{order.customer?.name ?? 'Cliente removido'}</b></p>
+          {order.customer?.phone && <p className="small">{order.customer.phone}</p>}
+          {order.customer?.email && <p className="small muted">{order.customer.email}</p>}
+          <p className="small delivery">
+            {order.delivery === 'retirada'
+              ? 'Retira no encontro semanal'
+              : order.address ? <>Entregar em: <AddressText address={order.address} /></> : 'Entrega na região'}
+          </p>
+        </div>
+      </div>
+      {order.otherMakers.length > 0 && (
+        <p className="small muted">Este pedido também tem itens de {order.otherMakers.join(', ')}.</p>
+      )}
+
+      <YarnProgress value={s.pct} color={s.color} />
+      <div className="order-steps"><span>Recebido</span><span>Em preparo</span><span>A caminho</span><span>Entregue</span></div>
+
+      <div className="order-foot">
+        <span className="chip" style={{ background: s.chip, color: 'var(--ink)' }}>{s.label}</span>
+        {state.error && <span className="form-error" role="alert">{state.error}</span>}
+        {order.status > 1 && (
+          <button type="button" className="link-btn" disabled={state.busy} onClick={() => move(order.status - 1)}>
+            Voltar etapa
+          </button>
+        )}
+        {order.status < 4 && (
+          <button type="button" className="btn btn-primary" disabled={state.busy} onClick={() => move(order.status + 1)}>
+            {state.busy ? 'Salvando…' : actions[order.status]}
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export default function Produtora() {
+  const { user, token } = useAuth();
+  const [data, setData] = useState({ status: 'loading', orders: [], error: '' });
+  const [filter, setFilter] = useState('abertos');
+
+  const load = useCallback(() => {
+    setData((d) => ({ ...d, status: 'loading' }));
+    api('/produtora/pedidos', { token })
+      .then((orders) => setData({ status: 'ready', orders, error: '' }))
+      .catch((err) => setData({ status: 'error', orders: [], error: err.message }));
+  }, [token]);
+
+  useEffect(() => { if (user.role === 'produtora') load(); }, [load, user.role]);
+
+  if (user.role !== 'produtora') return <Navigate to="/perfil" replace />;
+
+  const changeStatus = async (code, status) => {
+    const updated = await api(`/produtora/pedidos/${encodeURIComponent(code)}`, { method: 'PATCH', token, body: { status } });
+    setData((d) => ({ ...d, orders: d.orders.map((o) => (o.code === code ? updated : o)) }));
+  };
+
+  const { test } = FILTERS.find((f) => f.id === filter);
+  const shown = data.orders.filter(test);
+  const open = data.orders.filter((o) => o.status < 4);
+  const openTotal = open.reduce((sum, o) => sum + o.subtotal, 0);
+
+  return (
+    <>
+      <header className="site-header container">
+        <Logo />
+        <nav className="header-actions" aria-label="Atalhos">
+          <Link to="/produtos" className="btn btn-ghost">Ver a loja</Link>
+          <Link to="/perfil" className="btn btn-primary">Meu perfil</Link>
+        </nav>
+      </header>
+
+      <main className="container profile">
+        <section className="greeting maker-greeting">
+          <svg className="greeting-yarn" viewBox="0 0 1200 200" preserveAspectRatio="none" aria-hidden="true">
+            <YarnPath color="sage" width={10} shine={false} d="M620 210 C700 120 820 190 900 110 S1040 20 1210 60" />
+          </svg>
+          <div className="greeting-text">
+            <p className="kicker">Área da produtora</p>
+            <h1>{user.maker}</h1>
+            <p className="muted">
+              {data.status === 'ready'
+                ? `${open.length} ${open.length === 1 ? 'pedido em aberto' : 'pedidos em aberto'} · ${formatBRL(openTotal)} a receber`
+                : 'Carregando seus pedidos…'}
+            </p>
+          </div>
+          <Doodle kind="cheese" size={110} className="greeting-cow" />
+        </section>
+
+        <div className="maker-filters" role="tablist" aria-label="Filtrar pedidos">
+          {FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === f.id}
+              className={`chip-btn${filter === f.id ? ' is-active' : ''}`}
+              onClick={() => setFilter(f.id)}
+            >
+              {f.label} <span className="tab-count">{data.orders.filter(f.test).length}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="maker-list">
+          {data.status === 'loading' && <p className="muted" role="status">Buscando pedidos…</p>}
+          {data.status === 'error' && (
+            <div className="card order-empty" role="alert">
+              <p>{data.error}</p>
+              <button type="button" className="btn btn-primary" onClick={load}>Tentar de novo</button>
+            </div>
+          )}
+          {data.status === 'ready' && shown.length === 0 && (
+            <div className="card order-empty">
+              <Doodle kind="cow" size={110} />
+              <p className="empty-title">{filter === 'abertos' ? 'Tudo em dia!' : 'Nada por aqui'}</p>
+              <p className="muted">{filter === 'abertos' ? 'Nenhum pedido esperando por você agora.' : 'Os pedidos aparecem aqui assim que alguém comprar.'}</p>
+            </div>
+          )}
+          {shown.map((o) => <OrderCard key={o.code} order={o} onChange={changeStatus} />)}
+        </div>
+      </main>
+      <Footer />
+    </>
+  );
+}

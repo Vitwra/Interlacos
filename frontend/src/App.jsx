@@ -6,6 +6,7 @@ import Catalogo from './pages/Catalogo';
 import Carrinho from './pages/Carrinho';
 import Perfil from './pages/Perfil';
 import RequireAuth from './components/RequireAuth';
+import Produtora from './pages/Produtora';
 
 /** Ao trocar de página, volta ao topo, ou rola até a âncora (#sobre, #contato…). */
 function ScrollManager() {
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="/produtos" element={<Catalogo />} />
         <Route path="/carrinho" element={<Carrinho />} />
         <Route path="/perfil" element={<RequireAuth><Perfil /></RequireAuth>} />
+        <Route path="/produtora" element={<RequireAuth><Produtora /></RequireAuth>} />
         <Route path="*" element={<Home />} />
       </Routes>
     </>

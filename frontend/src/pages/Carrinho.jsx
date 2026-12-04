@@ -10,6 +10,7 @@ import { useProducts } from '../context/ProductsContext';
 import LoadState from '../components/LoadState';
 import { api } from '../api';
 import { formatBRL } from '../data/products';
+import { AddressText } from '../components/AddressForm';
 import './Carrinho.css';
 
 const SHIPPING = {
@@ -30,6 +31,7 @@ function Confirmacao({ order }) {
         {order.items.reduce((n, i) => n + i.qtd, 0)} {order.items.length === 1 && order.items[0].qtd === 1 ? 'item' : 'itens'} ·{' '}
         {SHIPPING[order.delivery].label} · total de <b>{formatBRL(order.total)}</b>
       </p>
+      {order.address && <p className="muted small">Entrega em: <AddressText address={order.address} /></p>}
       <p className="muted">As produtoras vão confirmar a entrega com você. Acompanhe tudo em “Meus pedidos”.</p>
       <div className="cart-done-actions">
         <Link to="/perfil" className="btn btn-primary btn-lg">Ver meus pedidos</Link>
@@ -64,6 +66,11 @@ export default function Carrinho() {
   const navigate = useNavigate();
   const [ship, setShip] = useState('entrega');
   const [checkout, setCheckout] = useState({ busy: false, error: '', order: null });
+  const addresses = user?.addresses ?? [];
+  const [addressId, setAddressId] = useState(null);
+  // Sem escolha feita (ou se o escolhido foi apagado), usa o principal.
+  const chosenAddress = addresses.find((a) => a.id === addressId) ?? addresses.find((a) => a.principal) ?? addresses[0];
+  const needsAddress = user && ship === 'entrega' && !chosenAddress;
   const [coupon, setCoupon] = useState('');
   const [couponMsg, setCouponMsg] = useState('');
 
@@ -80,7 +87,11 @@ export default function Carrinho() {
       const order = await api('/pedidos', {
         method: 'POST',
         token,
-        body: { itens: lines.map((l) => ({ id: l.product.id, qtd: l.qty })), entrega: ship },
+        body: {
+          itens: lines.map((l) => ({ id: l.product.id, qtd: l.qty })),
+          entrega: ship,
+          ...(ship === 'entrega' ? { enderecoId: chosenAddress?.id } : {}),
+        },
       });
       clear();
       reloadProducts(); // o estoque mudou
@@ -157,6 +168,22 @@ export default function Carrinho() {
                 ))}
               </fieldset>
 
+              {user && ship === 'entrega' && (
+                addresses.length === 0 ? (
+                  <p className="ship-address-empty">
+                    Para receber em casa, <Link to="/perfil?aba=enderecos">cadastre um endereço</Link>.
+                  </p>
+                ) : (
+                  <div className="field">
+                    <label htmlFor="endereco">Entregar em</label>
+                    <select id="endereco" className="input" value={chosenAddress.id} onChange={(e) => setAddressId(e.target.value)}>
+                      {addresses.map((a) => <option key={a.id} value={a.id}>{a.apelido} · {a.rua}</option>)}
+                    </select>
+                    <small className="muted small"><AddressText address={chosenAddress} /></small>
+                  </div>
+                )
+              )}
+
               <form
                 className="coupon"
                 onSubmit={(e) => { e.preventDefault(); setCouponMsg(coupon.trim() ? 'Cupom inválido ou expirado.' : ''); }}
@@ -177,7 +204,7 @@ export default function Carrinho() {
                 type="button"
                 className="btn btn-primary btn-lg btn-block"
                 onClick={finish}
-                disabled={checkout.busy}
+                disabled={checkout.busy || needsAddress}
                 aria-busy={checkout.busy}
               >
                 {checkout.busy ? 'Enviando pedido…' : user ? 'Finalizar pedido' : 'Entrar para finalizar'}

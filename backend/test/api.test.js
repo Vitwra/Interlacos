@@ -6,7 +6,7 @@ let server;
 let base;
 
 before(async () => {
-  server = createApp().listen(0); // banco em memória, porta livre
+  server = createApp({ produtoras: { 'boavista@teste.com': 'Sítio Boa Vista' } }).listen(0); // banco em memória, porta livre
   await new Promise((r) => server.once('listening', r));
   base = `http://localhost:${server.address().port}/api`;
 });
@@ -57,10 +57,22 @@ test('cadastro, login, perfil e pedido', async () => {
 
   assert.equal((await call('/pedidos')).status, 401);
 
+  const semEndereco = await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 1 }], entrega: 'entrega' } });
+  assert.equal(semEndereco.status, 400);
+
+  const enderecos = await call('/enderecos', {
+    method: 'POST', token,
+    body: { rua: 'Rua A, 10', bairro: 'Centro', cidade: 'João Monlevade', uf: 'mg', cep: '35930000' },
+  });
+  assert.equal(enderecos.status, 201);
+  assert.equal(enderecos.body[0].principal, true);
+  assert.equal(enderecos.body[0].cep, '35930-000');
+
   const pedido = await call('/pedidos', {
     method: 'POST', token,
-    body: { itens: [{ id: 'b1', qtd: 1 }, { id: 'q1', qtd: 2 }], entrega: 'entrega', total: 1 },
+    body: { itens: [{ id: 'b1', qtd: 1 }, { id: 'q1', qtd: 2 }], entrega: 'entrega', enderecoId: enderecos.body[0].id, total: 1 },
   });
+  assert.equal(pedido.body.address.rua, 'Rua A, 10');
   assert.equal(pedido.status, 201);
   assert.equal(pedido.body.subtotal, 128);
   assert.equal(pedido.body.total, 136); // ignora o "total" enviado pelo navegador
@@ -80,6 +92,62 @@ test('valida o pedido', async () => {
   const { body: { token } } = await call('/auth/cadastro', { method: 'POST', body: { nome: 'Bia', email: 'bia@teste.com', senha: '123456' } });
   assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [], entrega: 'entrega' } })).status, 400);
   assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 1 }], entrega: 'drone' } })).status, 400);
-  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 0 }], entrega: 'entrega' } })).status, 400);
-  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b2', qtd: 50 }], entrega: 'entrega' } })).status, 409);
+  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 0 }], entrega: 'retirada' } })).status, 400);
+  assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b2', qtd: 50 }], entrega: 'retirada' } })).status, 409);
+});
+
+test('favoritos e endereços', async () => {
+  const { body: { token } } = await call('/auth/cadastro', { method: 'POST', body: { nome: 'Caio', email: 'caio@teste.com', senha: '123456' } });
+  assert.deepEqual((await call('/favoritos/l1', { method: 'PUT', token })).body, ['l1']);
+  assert.deepEqual((await call('/favoritos/l1', { method: 'PUT', token })).body, ['l1']); // não duplica
+  assert.equal((await call('/favoritos/zz', { method: 'PUT', token })).status, 404);
+  assert.deepEqual((await call('/auth/eu', { token })).body.favorites, ['l1']);
+  assert.deepEqual((await call('/favoritos/l1', { method: 'DELETE', token })).body, []);
+
+  const base = { rua: 'Rua B, 2', bairro: 'Centro', cidade: 'Itabira', uf: 'MG', cep: '35900-000' };
+  assert.equal((await call('/enderecos', { method: 'POST', token, body: { ...base, cep: '123' } })).status, 400);
+  assert.equal((await call('/enderecos', { method: 'POST', token, body: { ...base, uf: 'XX' } })).status, 400);
+  const [casa] = (await call('/enderecos', { method: 'POST', token, body: base })).body;
+  const lista = (await call('/enderecos', { method: 'POST', token, body: { ...base, apelido: 'Trabalho', principal: true } })).body;
+  assert.deepEqual(lista.map((a) => [a.apelido, a.principal]), [['Casa', false], ['Trabalho', true]]);
+
+  const depois = (await call(`/enderecos/${lista[1].id}`, { method: 'DELETE', token })).body;
+  assert.deepEqual(depois.map((a) => [a.id, a.principal]), [[casa.id, true]]); // o que sobrou vira principal
+});
+
+test('área da produtora', async () => {
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Duda', email: 'duda@teste.com', senha: '123456' } })).body.token;
+  const prod = await call('/auth/cadastro', { method: 'POST', body: { nome: 'Rosa', email: 'BoaVista@teste.com', senha: '123456' } });
+  assert.equal(prod.body.usuario.role, 'produtora');
+  assert.equal(prod.body.usuario.maker, 'Sítio Boa Vista');
+  const produtora = prod.body.token;
+
+  assert.equal((await call('/produtora/pedidos', { token: cliente })).status, 403);
+
+  const { body: pedido } = await call('/pedidos', {
+    method: 'POST', token: cliente,
+    body: { itens: [{ id: 'l1', qtd: 1 }, { id: 'h1', qtd: 1 }], entrega: 'retirada' },
+  });
+
+  const { body: lista } = await call('/produtora/pedidos', { token: produtora });
+  const visto = lista.find((o) => o.code === pedido.code);
+  assert.deepEqual(visto.items.map((i) => i.id), ['l1']); // só os itens dela
+  assert.equal(visto.subtotal, 38);
+  assert.equal(visto.customer.name, 'Duda');
+  assert.deepEqual(visto.otherMakers, ['Horta do Zé']);
+
+  const code = encodeURIComponent(pedido.code);
+  assert.equal((await call(`/produtora/pedidos/${code}`, { method: 'PATCH', token: produtora, body: { status: 9 } })).status, 400);
+  const atualizado = await call(`/produtora/pedidos/${code}`, { method: 'PATCH', token: produtora, body: { status: 4 } });
+  assert.equal(atualizado.body.statusLabel, 'Entregue');
+
+  // para o cliente, o pedido anda no ritmo da produtora mais atrasada
+  const doCliente = (await call('/pedidos', { token: cliente })).body.find((o) => o.code === pedido.code);
+  assert.equal(doCliente.status, 1);
+  assert.equal(doCliente.makerStatus['Sítio Boa Vista'], 4);
+  assert.equal(doCliente.userId, undefined);
+
+  // pedido sem itens dela
+  const { body: outro } = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'q2', qtd: 1 }], entrega: 'retirada' } });
+  assert.equal((await call(`/produtora/pedidos/${encodeURIComponent(outro.code)}`, { method: 'PATCH', token: produtora, body: { status: 2 } })).status, 404);
 });

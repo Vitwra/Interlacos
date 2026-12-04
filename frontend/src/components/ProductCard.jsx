@@ -1,6 +1,7 @@
 import { useCart } from '../context/CartContext';
 import { formatBRL } from '../data/products';
 import Doodle from './Doodle';
+import FavoriteButton from './FavoriteButton';
 
 /** Card do catálogo. `highlighted` mostra a moldura de fio. */
 export default function ProductCard({ product, highlighted = false, onHighlight }) {
@@ -17,6 +18,7 @@ export default function ProductCard({ product, highlighted = false, onHighlight 
         <circle cx="10" cy="10" r="8" />
       </svg>
 
+      <FavoriteButton product={product} />
       <button
         type="button"
         className="product-thumb"

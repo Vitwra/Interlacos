@@ -50,5 +50,22 @@ export function requireAuth(db) {
   };
 }
 
-/** Dados do usuário que podem sair na resposta (sem a senha). */
-export const publicUser = ({ id, name, email, phone, createdAt }) => ({ id, name, email, phone, createdAt });
+/**
+ * Dados do usuário que podem sair na resposta (sem a senha).
+ * role: 'produtora' quando o e-mail está na lista PRODUTORAS; senão 'cliente'.
+ */
+export function publicUser(db, user) {
+  const { id, name, email, phone, createdAt, favorites = [], addresses = [] } = user;
+  const maker = db.makerOf(email);
+  return { id, name, email, phone, createdAt, favorites, addresses, role: maker ? 'produtora' : 'cliente', maker };
+}
+
+/** Middleware: só deixa passar contas de produtora. Use depois de requireAuth. */
+export function requireMaker(db) {
+  return (req, _res, next) => {
+    const maker = db.makerOf(req.user.email);
+    if (!maker) throw new HttpError(403, 'Esta área é só para produtoras.');
+    req.maker = maker;
+    next();
+  };
+}

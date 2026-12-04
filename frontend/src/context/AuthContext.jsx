@@ -53,6 +53,26 @@ export function AuthProvider({ children }) {
       setUser(updated);
       return updated;
     },
+    isFavorite: (id) => !!user?.favorites?.includes(id),
+    /** Marca/desmarca na hora e desfaz se a API recusar. */
+    toggleFavorite: async (id) => {
+      const was = user.favorites.includes(id);
+      const optimistic = was ? user.favorites.filter((f) => f !== id) : [...user.favorites, id];
+      setUser((u) => ({ ...u, favorites: optimistic }));
+      try {
+        const favorites = await api(`/favoritos/${id}`, { method: was ? 'DELETE' : 'PUT', token });
+        setUser((u) => ({ ...u, favorites }));
+      } catch (err) {
+        setUser((u) => ({ ...u, favorites: user.favorites }));
+        throw err;
+      }
+    },
+    /** Chama uma rota de /enderecos e guarda a lista que ela devolve. */
+    addressRequest: async (path, method, body) => {
+      const addresses = await api(`/enderecos${path}`, { method, token, body });
+      setUser((u) => ({ ...u, addresses }));
+      return addresses;
+    },
   }), [user, token, status, saveSession, clearSession]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

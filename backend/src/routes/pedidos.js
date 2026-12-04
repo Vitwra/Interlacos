@@ -2,11 +2,7 @@ import { Router } from 'express';
 import { HttpError } from '../errors.js';
 import { requireAuth } from '../auth.js';
 import { SHIPPING } from '../data/seed.js';
-
-// status: 1 recebido · 2 em preparo · 3 a caminho · 4 entregue
-export const STATUS = { 1: 'Recebido', 2: 'Em preparo', 3: 'A caminho', 4: 'Entregue' };
-
-const toPublicOrder = (o) => ({ ...o, statusLabel: STATUS[o.status] });
+import { toCustomerOrder as toPublicOrder } from '../orders.js';
 
 export default function pedidosRouter(db) {
   const router = Router();
@@ -25,12 +21,20 @@ export default function pedidosRouter(db) {
     res.json(toPublicOrder(order));
   });
 
-  // POST /api/pedidos { itens: [{ id, qtd }], entrega: 'entrega' | 'retirada' }
+  // POST /api/pedidos { itens: [{ id, qtd }], entrega: 'entrega' | 'retirada', enderecoId? }
+  // Para entrega, enderecoId é um dos endereços do usuário (GET /api/enderecos).
   // Os preços vêm do servidor, nunca do navegador.
   router.post('/', (req, res) => {
     const { itens, entrega } = req.body ?? {};
     if (!Array.isArray(itens) || itens.length === 0) throw new HttpError(400, 'O carrinho está vazio.');
     if (!SHIPPING[entrega]) throw new HttpError(400, 'Escolha entrega ou retirada.');
+
+    let address = null;
+    if (entrega === 'entrega') {
+      const { enderecoId } = req.body;
+      address = (req.user.addresses ?? []).find((a) => a.id === enderecoId);
+      if (!address) throw new HttpError(400, 'Escolha um endereço para a entrega.');
+    }
 
     const lines = itens.map(({ id, qtd }) => {
       const product = db.data.products.find((p) => p.id === id);
@@ -52,10 +56,12 @@ export default function pedidosRouter(db) {
         id: product.id, name: product.name, maker: product.maker, price: product.price, qtd,
       })),
       delivery: entrega,
+      address, // cópia: se o endereço mudar depois, o pedido guarda o original
       subtotal,
       shipping,
       total: subtotal + shipping,
       status: 1,
+      makerStatus: Object.fromEntries(lines.map((l) => [l.product.maker, 1])),
       createdAt: new Date().toISOString(),
     };
     db.data.orders.push(order);
