@@ -46,6 +46,9 @@ são repassadas para cá pelo proxy do Vite.
 | GET    | `/api/produtora/produtos` | produtora | Produtos dela, inclusive pausados              |
 | POST   | `/api/produtora/produtos` | produtora | `{ name, desc, category, price, stock, perishable?, kind?, bg?, active? }` |
 | PUT    | `/api/produtora/produtos/:id` | produtora | Troca só os campos enviados (ex.: `{ stock: 0 }`, `{ active: false }`) |
+| PUT    | `/api/produtora/produtos/:id/foto` | produtora | Corpo = o arquivo (`Content-Type: image/jpeg`, `png` ou `webp`, até 2 MB) |
+| DELETE | `/api/produtora/produtos/:id/foto` | produtora | Tira a foto (volta o desenho)                 |
+| GET    | `/api/uploads/:arquivo`  |       | As fotos enviadas                                |
 
 As rotas de endereço devolvem a lista inteira atualizada. `GET /api/auth/eu` também
 traz `favorites`, `addresses`, `role` (`cliente` ou `produtora`) e `maker`.
@@ -68,6 +71,11 @@ de quem comprou e muda o andamento (Recebido → Em preparo → A caminho → En
 Na aba "Meus produtos" ela cadastra produtos, muda preço e estoque e pausa o que
 não está vendendo (produto pausado some da loja e não pode ser comprado; os pedidos
 antigos continuam com ele). Não há exclusão: pausar é o jeito de tirar da loja.
+
+As fotos ficam em `data/uploads/` (fora do git). O servidor confere os primeiros bytes
+do arquivo, e não só o tipo informado, e aceita só JPG, PNG e WebP. O site reduz a
+foto para no máximo 1200 px e WebP antes de enviar, o que também descarta os dados
+da câmera, como a localização.
 Cada produtora tem o próprio andamento; para o cliente, o pedido anda no ritmo da
 produtora mais atrasada. Reinicie o servidor depois de mudar o `.env`.
 
@@ -80,6 +88,7 @@ src/
   db.js            leitura e gravação do data/db.json
   auth.js          senhas (scrypt), sessões e o middleware de login
   orders.js        andamento do pedido (por produtora)
+  uploads.js       fotos de produto (validação e disco)
   data/seed.js     produtos, categorias, produtoras e frete iniciais
   routes/          produtos, auth, pedidos, conta (favoritos e endereços), produtora
 test/api.test.js   testes com node:test

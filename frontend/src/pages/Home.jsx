@@ -5,6 +5,7 @@ import Doodle, { DoodleGroup } from '../components/Doodle';
 import { YarnDivider, YarnPath } from '../components/Yarn';
 import { CATEGORIES, formatBRL } from '../data/products';
 import { useProducts } from '../context/ProductsContext';
+import ProductArt from '../components/ProductArt';
 import './Home.css';
 
 const FEATURED_IDS = ['b1', 'l1', 'q1', 'h1'];
@@ -126,7 +127,7 @@ export default function Home() {
           {featured.map((p) => (
             <Link to="/produtos" className="featured-card" key={p.id}>
               <span className="featured-thumb" style={{ background: p.bg }}>
-                <Doodle kind={p.kind} size="58%" />
+                <ProductArt product={p} size="58%" />
               </span>
               <span className="featured-name">{p.name}</span>
               <span className="featured-desc">{p.desc} · {p.maker}</span>

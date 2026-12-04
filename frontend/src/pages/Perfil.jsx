@@ -4,6 +4,7 @@ import { useProducts } from '../context/ProductsContext';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AddressForm, { AddressText } from '../components/AddressForm';
 import FavoriteButton from '../components/FavoriteButton';
+import ProductArt from '../components/ProductArt';
 import { useAuth, initialOf } from '../context/AuthContext';
 import { Logo } from '../components/Header';
 import Doodle from '../components/Doodle';
@@ -157,7 +158,7 @@ function Favoritos() {
           <article className="card fav" key={p.id}>
             <FavoriteButton product={p} />
             <Link to={`/produtos?categoria=${p.category}`} className="fav-link">
-              <span className="fav-thumb" style={{ background: p.bg }}><Doodle kind={p.kind} size="50%" /></span>
+              <span className="fav-thumb" style={{ background: p.bg }}><ProductArt product={p} size="50%" /></span>
               <span className="fav-name">{p.name}</span>
             </Link>
             <span className="muted small">por {p.maker}</span>

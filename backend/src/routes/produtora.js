@@ -2,7 +2,9 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { CATEGORIES, PRODUCT_KINDS, PRODUCT_COLORS } from '../data/seed.js';
+import express from 'express';
 import { toPublicProduct } from './produtos.js';
+import { MAX_PHOTO_BYTES, PHOTO_TYPES, sniffImage } from '../uploads.js';
 import { HttpError } from '../errors.js';
 import { requireAuth, requireMaker } from '../auth.js';
 import { STATUS, ensureMakerStatus } from '../orders.js';
@@ -130,6 +132,33 @@ export default function produtoraRouter(db) {
     db.data.products.push(product);
     db.save();
     res.status(201).json(toPublicProduct(product));
+  });
+
+  // PUT /api/produtora/produtos/:id/foto  (corpo: o arquivo, Content-Type image/jpeg|png|webp, até 2 MB)
+  router.put(
+    '/produtos/:id/foto',
+    express.raw({ type: () => true, limit: MAX_PHOTO_BYTES }),
+    (req, res) => {
+      const product = findMine(req);
+      const type = (req.get('content-type') || '').split(';')[0].trim();
+      if (!PHOTO_TYPES.includes(type)) throw new HttpError(415, 'Envie a foto em JPG, PNG ou WebP.');
+      const ext = Buffer.isBuffer(req.body) ? sniffImage(req.body) : null;
+      if (!ext) throw new HttpError(400, 'Esse arquivo não parece uma imagem JPG, PNG ou WebP.');
+
+      const old = product.photo;
+      product.photo = db.photos.save(product.id, req.body, ext);
+      db.save();
+      db.photos.remove(old);
+      res.json(toPublicProduct(product));
+    },
+  );
+
+  router.delete('/produtos/:id/foto', (req, res) => {
+    const product = findMine(req);
+    db.photos.remove(product.photo);
+    delete product.photo;
+    db.save();
+    res.json(toPublicProduct(product));
   });
 
   // PUT /api/produtora/produtos/:id → troca só os campos enviados

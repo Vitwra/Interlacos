@@ -53,3 +53,8 @@
 .pick-kind:has(input:focus-visible), .pick-color:has(input:focus-visible) { outline: 3px solid var(--yarn-lilac-d, #9F80C6); outline-offset: 2px; }
 .product-preview { flex: 1 1 220px; max-width: 260px; display: flex; flex-direction: column; gap: 2px; }
 .product-preview .product-thumb { cursor: default; margin-top: 6px; }
+.photo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.photo-pick { cursor: pointer; }
+.photo-pick:has(input:focus-visible) { outline: 3px solid var(--yarn-lilac-d); outline-offset: 2px; }
+.photo-pick.is-busy { opacity: .7; cursor: progress; }
+.product-preview .product-thumb { width: 100%; }

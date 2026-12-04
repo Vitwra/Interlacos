@@ -10,6 +10,7 @@ import { useProducts } from '../context/ProductsContext';
 import LoadState from '../components/LoadState';
 import { api } from '../api';
 import { formatBRL } from '../data/products';
+import ProductArt from '../components/ProductArt';
 import { AddressText } from '../components/AddressForm';
 import './Carrinho.css';
 
@@ -136,7 +137,7 @@ export default function Carrinho() {
                   {lines.filter((l) => l.product.maker === maker).map(({ product: p, qty }) => (
                     <div className="cart-line" key={p.id}>
                       <div className="cart-thumb" style={{ background: p.bg }}>
-                        <Doodle kind={p.kind} size={64} />
+                        <ProductArt product={p} size={64} />
                       </div>
                       <div className="cart-info">
                         <div className="cart-name">{p.name}</div>

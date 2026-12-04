@@ -1,16 +1,23 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createApp } from '../src/app.js';
 
 let server;
 let base;
+const uploadsDir = mkdtempSync(join(tmpdir(), 'interlacos-test-'));
 
 before(async () => {
-  server = createApp({ produtoras: { 'boavista@teste.com': 'Sítio Boa Vista' } }).listen(0); // banco em memória, porta livre
+  server = createApp({ produtoras: { 'boavista@teste.com': 'Sítio Boa Vista' }, uploadsDir }).listen(0); // banco em memória, porta livre
   await new Promise((r) => server.once('listening', r));
   base = `http://localhost:${server.address().port}/api`;
 });
-after(() => server.close());
+after(() => {
+  server.close();
+  rmSync(uploadsDir, { recursive: true, force: true });
+});
 
 const call = async (path, { method = 'GET', body, token } = {}) => {
   const res = await fetch(base + path, {
@@ -190,4 +197,38 @@ test('produtora cadastra e edita produtos', async () => {
   const compra = await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id, qtd: 1 }], entrega: 'retirada' } });
   assert.equal(compra.status, 409);
   assert.equal((await call('/produtora/produtos', { token: produtora })).body.find((p) => p.id === id).active, false);
+});
+
+test('foto do produto', async () => {
+  const token = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
+  // PNG de 1x1 pixel
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const send = (path, body, type, method = 'PUT') => fetch(base + path, {
+    method, body, headers: { Authorization: `Bearer ${token}`, ...(type ? { 'Content-Type': type } : {}) },
+  });
+
+  const ok = await send('/produtora/produtos/l1/foto', png, 'image/png');
+  assert.equal(ok.status, 200);
+  const { photo } = await ok.json();
+  assert.match(photo, /^\/api\/uploads\/l1-[0-9a-f]+\.png$/);
+
+  const img = await fetch(`http://localhost:${server.address().port}${photo}`);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('x-content-type-options'), 'nosniff');
+  assert.ok(Buffer.from(await img.arrayBuffer()).equals(png));
+  assert.equal((await call('/produtos/l1')).body.photo, photo);
+
+  // tipo declarado certo, conteúdo errado
+  assert.equal((await send('/produtora/produtos/l1/foto', Buffer.from('<svg onload=alert(1)>'), 'image/png')).status, 400);
+  assert.equal((await send('/produtora/produtos/l1/foto', png, 'image/svg+xml')).status, 415);
+  assert.equal((await send('/produtora/produtos/l1/foto', Buffer.alloc(3 * 1024 * 1024, 1), 'image/png')).status, 413);
+  assert.equal((await send('/produtora/produtos/h1/foto', png, 'image/png')).status, 404); // não é dela
+
+  // trocar apaga a antiga
+  const { photo: nova } = await (await send('/produtora/produtos/l1/foto', png, 'image/png')).json();
+  assert.notEqual(nova, photo);
+  assert.equal((await fetch(`http://localhost:${server.address().port}${photo}`)).status, 404);
+
+  const removed = await (await send('/produtora/produtos/l1/foto', undefined, undefined, 'DELETE')).json();
+  assert.equal(removed.photo, undefined);
 });

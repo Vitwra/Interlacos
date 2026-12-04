@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Doodle from './Doodle';
+import ProductArt from './ProductArt';
+import { resizeImage } from '../resizeImage';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../context/ProductsContext';
@@ -27,6 +29,30 @@ const priceText = (n) => n.toFixed(2).replace('.', ',');
 function ProductForm({ initial, onSave, onCancel }) {
   const [form, setForm] = useState(initial ? { ...initial, price: priceText(initial.price), stock: String(initial.stock) } : EMPTY);
   const [kindTouched, setKindTouched] = useState(!!initial);
+  // photo: { file, url } para uma foto nova escolhida; removePhoto: apagar a atual ao salvar
+  const [photo, setPhoto] = useState(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const shownPhoto = photo?.url ?? (removePhoto ? null : initial?.photo ?? null);
+
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
+
+  const pickPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // deixa escolher o mesmo arquivo de novo
+    if (!file) return;
+    setPhotoBusy(true);
+    setState((s) => ({ ...s, error: '' }));
+    try {
+      const blob = await resizeImage(file);
+      setPhoto({ file: blob, url: URL.createObjectURL(blob) });
+      setRemovePhoto(false);
+    } catch (err) {
+      setState((s) => ({ ...s, error: err.message }));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
   const [state, setState] = useState({ busy: false, error: '' });
 
   const set = (field, value) => setForm((f) => ({ ...f, [field]: value }));
@@ -49,7 +75,7 @@ function ProductForm({ initial, onSave, onCancel }) {
       await onSave({
         name: form.name, desc: form.desc, category: form.category, price, stock,
         perishable: form.perishable, kind: form.kind, bg: form.bg, active: form.active,
-      });
+      }, { file: photo?.file ?? null, remove: removePhoto });
     } catch (err) {
       setState({ busy: false, error: err.message });
     }
@@ -87,7 +113,22 @@ function ProductForm({ initial, onSave, onCancel }) {
         </label>
 
         <fieldset className="picker wide">
-          <legend>Desenho</legend>
+          <legend>Foto <span className="muted small">(opcional; sem foto, aparece o desenho)</span></legend>
+          <div className="photo-row">
+            <label className={`btn btn-soft photo-pick${photoBusy ? ' is-busy' : ''}`}>
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/*" onChange={pickPhoto} className="sr-only" disabled={photoBusy} />
+              {photoBusy ? 'Preparando…' : shownPhoto ? 'Trocar foto' : 'Escolher foto'}
+            </label>
+            {shownPhoto && (
+              <button type="button" className="link-btn danger" onClick={() => { setPhoto(null); setRemovePhoto(!!initial?.photo); }}>
+                Remover foto
+              </button>
+            )}
+            {photo && <span className="muted small">Será enviada ao salvar.</span>}
+          </div>
+        </fieldset>
+        <fieldset className="picker wide">
+          <legend>Desenho {shownPhoto && <span className="muted small">(usado se a foto for removida)</span>}</legend>
           <div className="picker-row">
             {KINDS.map((k) => (
               <label key={k.id} className={`pick-kind${form.kind === k.id ? ' is-on' : ''}`} title={k.label}>
@@ -127,7 +168,7 @@ function ProductForm({ initial, onSave, onCancel }) {
         <p className="muted small">Assim aparece na loja</p>
         <div className="product-thumb" style={{ background: form.bg }}>
           <span className="chip product-tag">{CRAFT.includes(form.category) ? 'Feito à mão' : 'Da roça'}</span>
-          <Doodle kind={form.kind} size="56%" />
+          <ProductArt product={{ kind: form.kind, name: form.name || 'Prévia' }} photo={shownPhoto} size="56%" />
         </div>
         <h3 className="product-name">{form.name || 'Nome do produto'}</h3>
         <p className="product-desc">{form.desc || 'Descrição curta'}</p>
@@ -152,15 +193,27 @@ export default function MakerProducts() {
   }, [token]);
   useEffect(() => { load(); }, [load]);
 
-  const save = async (id, fields) => {
-    const product = id
+  const put = (product) => setData((d) => ({
+    ...d,
+    products: d.products.some((p) => p.id === product.id)
+      ? d.products.map((p) => (p.id === product.id ? product : p))
+      : [...d.products, product],
+  }));
+
+  const save = async (id, fields, photoChange = {}) => {
+    let product = id
       ? await api(`/produtora/produtos/${id}`, { method: 'PUT', token, body: fields })
       : await api('/produtora/produtos', { method: 'POST', token, body: fields });
-    setData((d) => ({
-      ...d,
-      products: id ? d.products.map((p) => (p.id === id ? product : p)) : [...d.products, product],
-    }));
-    setEditing(null);
+    put(product);
+    setEditing(null); // os dados já foram salvos; um erro na foto não pode duplicar o produto
+    setRowError('');
+    try {
+      if (photoChange.file) product = await api(`/produtora/produtos/${product.id}/foto`, { method: 'PUT', token, body: photoChange.file });
+      else if (photoChange.remove) product = await api(`/produtora/produtos/${product.id}/foto`, { method: 'DELETE', token });
+      put(product);
+    } catch (err) {
+      setRowError(`${product.name} foi salvo, mas a foto não: ${err.message} Tente de novo em "Editar".`);
+    }
     reloadCatalog(); // a loja passa a mostrar a mudança
   };
 
@@ -182,7 +235,7 @@ export default function MakerProducts() {
   return (
     <div className="maker-list">
       {editing === 'novo' ? (
-        <ProductForm onSave={(f) => save(null, f)} onCancel={() => setEditing(null)} />
+        <ProductForm onSave={(f, ph) => save(null, f, ph)} onCancel={() => setEditing(null)} />
       ) : (
         <button type="button" className="add-dashed" onClick={() => setEditing('novo')}>+ Cadastrar produto</button>
       )}
@@ -192,10 +245,10 @@ export default function MakerProducts() {
       )}
 
       {data.products.map((p) => (editing === p.id ? (
-        <ProductForm key={p.id} initial={p} onSave={(f) => save(p.id, f)} onCancel={() => setEditing(null)} />
+        <ProductForm key={p.id} initial={p} onSave={(f, ph) => save(p.id, f, ph)} onCancel={() => setEditing(null)} />
       ) : (
         <article key={p.id} className={`card maker-product${p.active === false ? ' is-paused' : ''}`}>
-          <span className="maker-product-thumb" style={{ background: p.bg }}><Doodle kind={p.kind} size={52} /></span>
+          <span className="maker-product-thumb" style={{ background: p.bg }}><ProductArt product={p} size={52} /></span>
           <div className="maker-product-info">
             <h3>{p.name}</h3>
             <p className="muted small">{p.desc}{p.perishable ? ' · perecível' : ''}</p>

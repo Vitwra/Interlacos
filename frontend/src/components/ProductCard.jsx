@@ -1,6 +1,6 @@
 import { useCart } from '../context/CartContext';
 import { formatBRL } from '../data/products';
-import Doodle from './Doodle';
+import ProductArt from './ProductArt';
 import FavoriteButton from './FavoriteButton';
 
 /** Card do catálogo. `highlighted` mostra a moldura de fio. */
@@ -28,7 +28,7 @@ export default function ProductCard({ product, highlighted = false, onHighlight 
         aria-pressed={highlighted}
       >
         <span className="chip product-tag">{product.tag}</span>
-        <Doodle kind={product.kind} size="56%" />
+        <ProductArt product={product} size="56%" />
       </button>
 
       <h3 className="product-name">{product.name}</h3>

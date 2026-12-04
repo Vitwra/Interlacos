@@ -1,6 +1,9 @@
 import express from 'express';
 import cors from 'cors';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { createDb } from './db.js';
+import { createPhotoStore } from './uploads.js';
 import { errorHandler, notFound } from './errors.js';
 import produtosRouter from './routes/produtos.js';
 import authRouter from './routes/auth.js';
@@ -12,9 +15,12 @@ import produtoraRouter from './routes/produtora.js';
  * Monta o app. Recebe as opções para os testes poderem usar um banco em memória.
  * @param {{ dbFile?: string|null, corsOrigin?: string, produtoras?: Record<string, string> }} options
  *   produtoras: e-mail → nome da produtora (como aparece nos produtos)
+ *   uploadsDir: pasta das fotos (padrão: "uploads" ao lado do db.json; nos testes, uma pasta temporária)
  */
-export function createApp({ dbFile = null, corsOrigin = 'http://localhost:5173', produtoras = {} } = {}) {
+export function createApp({ dbFile = null, corsOrigin = 'http://localhost:5173', produtoras = {}, uploadsDir } = {}) {
   const db = createDb(dbFile);
+  const dir = uploadsDir ?? (dbFile ? join(dirname(resolve(dbFile)), 'uploads') : join(tmpdir(), `interlacos-test-${process.pid}`));
+  db.photos = createPhotoStore(dir);
   const makers = Object.fromEntries(Object.entries(produtoras).map(([email, maker]) => [email.trim().toLowerCase(), maker.trim()]));
   db.makerOf = (email) => makers[email] ?? null;
   const app = express();
@@ -23,6 +29,12 @@ export function createApp({ dbFile = null, corsOrigin = 'http://localhost:5173',
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/api/saude', (_req, res) => res.json({ ok: true }));
+  // Fotos enviadas pelas produtoras. nosniff: o navegador não tenta "adivinhar" outro tipo.
+  app.use('/api/uploads', express.static(dir, {
+    maxAge: '7d',
+    immutable: true, // cada foto nova ganha outro nome
+    setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
+  }));
   app.use('/api', produtosRouter(db));
   app.use('/api/auth', authRouter(db));
   app.use('/api/pedidos', pedidosRouter(db));

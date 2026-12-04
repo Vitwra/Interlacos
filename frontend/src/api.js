@@ -14,15 +14,16 @@ export class ApiError extends Error {
  * @param {{ method?: string, body?: unknown, token?: string|null }} [options]
  */
 export async function api(path, { method = 'GET', body, token } = {}) {
+  const isFile = body instanceof Blob; // fotos vão como arquivo, o resto como JSON
   let res;
   try {
     res = await fetch(BASE + path, {
       method,
       headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined ? { 'Content-Type': isFile ? body.type : 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined || isFile ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'Não conseguimos falar com o servidor. Ele está ligado?');
