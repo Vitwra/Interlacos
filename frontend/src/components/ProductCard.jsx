@@ -1,0 +1,46 @@
+import { useCart } from '../context/CartContext';
+import { formatBRL } from '../data/products';
+import Doodle from './Doodle';
+
+/** Card do catálogo. `highlighted` mostra a moldura de fio. */
+export default function ProductCard({ product, highlighted = false, onHighlight }) {
+  const { has, add } = useCart();
+  const added = has(product.id);
+
+  return (
+    <article className={`product-card${highlighted ? ' is-highlighted' : ''}`}>
+      <svg className="yarn-frame" aria-hidden="true">
+        <rect className="yarn-frame-base" />
+        <rect className="yarn-frame-twist" />
+        <circle cx="10" cy="10" r="8" />
+      </svg>
+
+      <button
+        type="button"
+        className="product-thumb"
+        style={{ background: product.bg }}
+        onClick={onHighlight}
+        aria-label={`Destacar ${product.name}`}
+        aria-pressed={highlighted}
+      >
+        <span className="chip product-tag">{product.tag}</span>
+        <Doodle kind={product.kind} size="56%" />
+      </button>
+
+      <h3 className="product-name">{product.name}</h3>
+      <p className="product-desc">{product.desc}</p>
+      <p className="product-maker">por {product.maker}</p>
+
+      <div className="product-foot">
+        <span className="price">{formatBRL(product.price)}</span>
+        <button
+          type="button"
+          className={`btn ${added ? 'btn-added' : 'btn-primary'}`}
+          onClick={() => add(product.id)}
+        >
+          {added ? 'Adicionar +1' : 'Adicionar'}
+        </button>
+      </div>
+    </article>
+  );
+}

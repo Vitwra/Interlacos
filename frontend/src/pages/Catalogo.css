@@ -1,0 +1,29 @@
+.search { position: relative; flex: 0 1 380px; margin-left: auto; }
+.search .icon { position: absolute; left: 16px; top: 50%; margin-top: -10px; width: 20px; height: 20px; stroke: var(--ink-muted); stroke-width: 2; }
+.search .input { border-radius: 999px; padding: 12px 18px 12px 46px; background: var(--surface); }
+
+.catalog { padding-top: 16px; padding-bottom: 64px; }
+.catalog-title { font-size: clamp(36px, 4.4vw, 48px); line-height: 1.05; }
+
+.tabs {
+  display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 24px; padding: 6px 22px 0;
+  background: var(--surface); border-radius: 28px; box-shadow: var(--shadow-card);
+}
+.tab {
+  position: relative; border: 0; background: none; cursor: pointer;
+  padding: 10px 8px 18px; font-family: var(--font-title); font-size: 21px; font-weight: 400; color: var(--ink);
+}
+.tab:hover { color: var(--wine); }
+.tab.is-active { font-weight: 600; }
+.tab-count { font-family: var(--font-body); font-size: 13px; font-weight: 700; color: var(--ink-muted); }
+
+.catalog-grid { margin-top: 40px; }
+
+.empty { text-align: center; padding: 80px 20px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.empty-title { margin-top: 10px; font-family: var(--font-title); font-size: 24px; }
+
+@media (max-width: 760px) {
+  .search { order: 3; flex-basis: 100%; margin-left: 0; }
+  .tabs { gap: 0 14px; padding-inline: 14px; }
+  .tab { font-size: 18px; }
+}

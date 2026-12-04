@@ -1,0 +1,36 @@
+import { useEffect } from 'react';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import Home from './pages/Home';
+import Login from './pages/Login';
+import Catalogo from './pages/Catalogo';
+import Carrinho from './pages/Carrinho';
+import Perfil from './pages/Perfil';
+
+/** Ao trocar de página, volta ao topo, ou rola até a âncora (#sobre, #contato…). */
+function ScrollManager() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (hash) {
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }, [pathname, hash]);
+  return null;
+}
+
+export default function App() {
+  return (
+    <>
+      <ScrollManager />
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/produtos" element={<Catalogo />} />
+        <Route path="/carrinho" element={<Carrinho />} />
+        <Route path="/perfil" element={<Perfil />} />
+        <Route path="*" element={<Home />} />
+      </Routes>
+    </>
+  );
+}

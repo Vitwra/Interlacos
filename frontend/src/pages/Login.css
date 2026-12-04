@@ -1,0 +1,42 @@
+.login-page {
+  position: relative; min-height: 100vh; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; padding: 110px 20px 60px;
+}
+.login-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.login-back {
+  position: absolute; top: 24px; left: 24px; display: flex; align-items: center; gap: 6px;
+  padding: 6px 14px 6px 8px; border-radius: 999px; background: var(--bg);
+  color: var(--ink); text-decoration: none; font-family: var(--font-title); font-weight: 600; font-size: 24px;
+}
+.login-back:hover { color: var(--ink); }
+
+.login-card {
+  position: relative; width: 100%; max-width: 440px;
+  display: flex; flex-direction: column; gap: 16px;
+  background: var(--surface); border-radius: 36px; padding: 64px 40px 36px;
+  box-shadow: 0 6px 0 var(--line-soft), 0 30px 60px -30px rgba(92, 67, 48, .35);
+}
+.login-cow { position: absolute; top: -62px; left: 50%; margin-left: -55px; }
+.login-card h1 { text-align: center; font-size: 38px; line-height: 1.05; }
+.login-sub { margin-top: -8px; margin-bottom: 8px; text-align: center; color: var(--ink-soft); font-size: 16px; }
+
+.pw-wrap { position: relative; }
+.pw-wrap .input { padding-right: 90px; }
+.pw-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  height: 40px; padding: 0 12px; border: 0; border-radius: 14px;
+  background: var(--sand); color: var(--brown); font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.forgot { align-self: flex-end; margin-top: -6px; font-size: 14px; font-weight: 700; }
+.form-error { background: var(--pink-bg); color: #7d2a3c; padding: 10px 14px; border-radius: 14px; font-size: 14px; font-weight: 600; }
+
+.or { display: flex; align-items: center; gap: 12px; color: var(--ink-muted); font-size: 14px; }
+.or span { flex: 1; height: 2px; background: var(--line-soft); }
+
+.switch { text-align: center; font-size: 15px; color: var(--ink-soft); }
+.switch button { border: 0; background: none; padding: 0; color: var(--wine); font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+@media (max-width: 480px) {
+  .login-card { padding: 60px 22px 28px; }
+}

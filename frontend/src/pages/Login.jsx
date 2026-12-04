@@ -1,0 +1,113 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import Doodle, { DoodleGroup } from '../components/Doodle';
+import { YarnPath } from '../components/Yarn';
+import './Login.css';
+
+function YarnBackground() {
+  return (
+    <svg className="login-bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <YarnPath color="lilac" width={13} twist="2 7" d="M-40 140 C120 40 250 250 160 320 S30 230 150 170 S420 140 540 70 S780 -10 940 50" />
+      <YarnPath color="pink" width={13} twist="2 7" d="M-40 660 C110 610 230 760 180 830 S60 820 130 750 S320 700 420 960" />
+      <YarnPath color="sage" width={13} twist="2 7" d="M1480 300 C1300 260 1330 520 1210 600 S1010 770 1110 830 S1310 770 1230 700 S920 900 720 960" />
+      <YarnPath color="butter" width={13} twist="2 7" d="M1080 -40 C1140 110 1300 130 1480 190" />
+      <DoodleGroup kind="berry" x={1250} y={40} scale={1.5} />
+      <DoodleGroup kind="cheese" x={250} y={560} scale={1.5} />
+      <DoodleGroup kind="cookie" x={1000} y={680} scale={1.3} />
+    </svg>
+  );
+}
+
+export default function Login() {
+  const navigate = useNavigate();
+  const [mode, setMode] = useState('login');
+  const [showPw, setShowPw] = useState(false);
+  const [form, setForm] = useState({ nome: '', email: '', senha: '' });
+  const [error, setError] = useState('');
+  const isLogin = mode === 'login';
+
+  const update = (field) => (e) => setForm({ ...form, [field]: e.target.value });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.email.includes('@') || form.senha.length < 6 || (!isLogin && !form.nome.trim())) {
+      setError(isLogin
+        ? 'Confira o e-mail e a senha (mínimo de 6 caracteres).'
+        : 'Preencha nome, e-mail e uma senha com pelo menos 6 caracteres.');
+      return;
+    }
+    setError('');
+    // TODO: chamar a API do backend (POST /auth/login ou /auth/cadastro).
+    navigate('/perfil');
+  };
+
+  return (
+    <main className="login-page">
+      <YarnBackground />
+
+      <Link to="/" className="login-back">
+        <svg viewBox="0 0 24 24" className="icon" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        Interlaços
+      </Link>
+
+      <form className="login-card" onSubmit={handleSubmit} noValidate>
+        <Doodle kind="cowHappy" size={110} className="login-cow" />
+
+        <h1>{isLogin ? 'Que bom te ver!' : 'Criar conta'}</h1>
+        <p className="login-sub">
+          {isLogin
+            ? 'Entre para acompanhar pedidos e participar da comunidade.'
+            : 'Leva menos de um minuto, prometemos.'}
+        </p>
+
+        {!isLogin && (
+          <div className="field">
+            <label htmlFor="nome">Nome</label>
+            <input id="nome" className="input" value={form.nome} onChange={update('nome')} placeholder="Como podemos te chamar?" autoComplete="name" />
+          </div>
+        )}
+
+        <div className="field">
+          <label htmlFor="email">E-mail</label>
+          <input id="email" type="email" className="input" value={form.email} onChange={update('email')} placeholder="voce@email.com" autoComplete="email" />
+        </div>
+
+        <div className="field">
+          <label htmlFor="senha">Senha</label>
+          <div className="pw-wrap">
+            <input
+              id="senha"
+              type={showPw ? 'text' : 'password'}
+              className="input"
+              value={form.senha}
+              onChange={update('senha')}
+              placeholder="Sua senha"
+              autoComplete={isLogin ? 'current-password' : 'new-password'}
+            />
+            <button type="button" className="pw-toggle" onClick={() => setShowPw(!showPw)} aria-pressed={showPw}>
+              {showPw ? 'Ocultar' : 'Mostrar'}
+            </button>
+          </div>
+        </div>
+
+        {isLogin && <a href="#" className="forgot">Esqueci minha senha</a>}
+
+        {error && <p className="form-error" role="alert">{error}</p>}
+
+        <button type="submit" className="btn btn-primary btn-lg btn-block">
+          {isLogin ? 'Entrar' : 'Criar minha conta'}
+        </button>
+
+        <div className="or"><span />ou<span /></div>
+        <button type="button" className="btn btn-ghost btn-block">Receber código por e-mail</button>
+
+        <p className="switch">
+          {isLogin ? 'Ainda não tem conta?' : 'Já tem conta?'}{' '}
+          <button type="button" onClick={() => { setMode(isLogin ? 'signup' : 'login'); setError(''); }}>
+            {isLogin ? 'Criar conta' : 'Entrar'}
+          </button>
+        </p>
+      </form>
+    </main>
+  );
+}
