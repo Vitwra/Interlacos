@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../api';
+import { useProducts } from '../context/ProductsContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, initialOf } from '../context/AuthContext';
 import { Logo } from '../components/Header';
@@ -6,7 +8,7 @@ import Doodle from '../components/Doodle';
 import { YarnPath, YarnProgress } from '../components/Yarn';
 import Footer from '../components/Footer';
 import { useCart } from '../context/CartContext';
-import { PRODUCTS, formatBRL } from '../data/products';
+import { formatBRL } from '../data/products';
 import './Perfil.css';
 
 const MENU = [
@@ -17,12 +19,7 @@ const MENU = [
   { id: 'dados', label: 'Dados da conta', dot: '#9FC3D6' },
 ];
 
-// Pedidos de exemplo. step: 1 recebido · 2 em preparo · 3 a caminho · 4 entregue
-const ORDERS = [
-  { code: '#1042', what: 'Bolsa Bunny', date: '28 nov. 2026', maker: 'Ateliê Interlaços', total: 100, step: 2, reorder: ['b1'] },
-  { code: '#1039', what: 'Queijo e doce de leite', date: '21 nov. 2026', maker: 'Sítio Boa Vista', total: 68, step: 3, reorder: ['l1', 'l2'] },
-  { code: '#1031', what: 'Biscoito de nata (2)', date: '09 nov. 2026', maker: 'Quitandas da Lúcia', total: 36, step: 4, reorder: ['q1'] },
-];
+// status do pedido na API: 1 recebido · 2 em preparo · 3 a caminho · 4 entregue
 const STATUS = {
   1: { label: 'Recebido', chip: 'var(--pink)', color: 'pink', pct: 6 },
   2: { label: 'Em preparo', chip: 'var(--butter)', color: 'butter', pct: 38 },
@@ -30,32 +27,88 @@ const STATUS = {
   4: { label: 'Entregue', chip: 'var(--sage)', color: 'sage', pct: 100 },
 };
 
-const FAVORITES = ['b1', 'l2', 'h2'].map((id) => PRODUCTS.find((p) => p.id === id));
+const FAVORITE_IDS = ['b1', 'l2', 'h2'];
 
-function Pedidos() {
+const shortDate = (iso) =>
+  new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ de /g, ' ');
+
+/** "Bolsa Bunny", "Biscoito de nata (2) e mais 1 item"… */
+function describe(items) {
+  const first = `${items[0].name}${items[0].qtd > 1 ? ` (${items[0].qtd})` : ''}`;
+  const rest = items.length - 1;
+  if (rest === 0) return first;
+  return `${first} e mais ${rest} ${rest === 1 ? 'item' : 'itens'}`;
+}
+
+/** Pedidos do usuário logado, vindos da API. */
+function useOrders() {
+  const { token } = useAuth();
+  const [state, setState] = useState({ status: 'loading', orders: [], error: '' });
+
+  const load = useCallback(() => {
+    setState((s) => ({ ...s, status: 'loading' }));
+    api('/pedidos', { token })
+      .then((orders) => setState({ status: 'ready', orders, error: '' }))
+      .catch((err) => setState({ status: 'error', orders: [], error: err.message }));
+  }, [token]);
+
+  useEffect(() => { load(); }, [load]);
+  return { ...state, reload: load };
+}
+
+function Pedidos({ orders }) {
   const { add, count } = useCart();
   const [reordered, setReordered] = useState(null);
+  const title = <h2 className="panel-title">Meus pedidos</h2>;
+
+  if (orders.status === 'loading') return <>{title}<p className="muted" role="status">Buscando seus pedidos…</p></>;
+  if (orders.status === 'error') {
+    return (
+      <>
+        {title}
+        <div className="card order-empty" role="alert">
+          <p>{orders.error}</p>
+          <button type="button" className="btn btn-primary" onClick={orders.reload}>Tentar de novo</button>
+        </div>
+      </>
+    );
+  }
+  if (orders.orders.length === 0) {
+    return (
+      <>
+        {title}
+        <div className="card order-empty">
+          <Doodle kind="cow" size={110} />
+          <p className="empty-title">Nenhum pedido ainda</p>
+          <p className="muted">Quando você finalizar uma compra, ela aparece aqui com o andamento da entrega.</p>
+          <Link to="/produtos" className="btn btn-primary">Ver produtos</Link>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
-      <h2 className="panel-title">Meus pedidos</h2>
-      {ORDERS.map((o) => {
-        const s = STATUS[o.step];
+      {title}
+      {orders.orders.map((o) => {
+        const s = STATUS[o.status];
+        const makers = [...new Set(o.items.map((i) => i.maker))].join(', ');
         return (
           <article className="card order" key={o.code}>
             <div className="order-head">
-              <h3>Pedido {o.code} · {o.what}</h3>
+              <h3>Pedido {o.code} · {describe(o.items)}</h3>
               <span className="price">{formatBRL(o.total)}</span>
             </div>
-            <p className="muted small">{o.date} · {o.maker}</p>
+            <p className="muted small">{shortDate(o.createdAt)} · {makers} · {o.delivery === 'retirada' ? 'retirada' : 'entrega'}</p>
             <YarnProgress value={s.pct} color={s.color} />
             <div className="order-steps"><span>Recebido</span><span>Em preparo</span><span>A caminho</span><span>Entregue</span></div>
             <div className="order-foot">
               <span className="chip" style={{ background: s.chip, color: 'var(--ink)' }}>{s.label}</span>
-              {o.step === 4 && (
+              {o.status === 4 && (
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => { o.reorder.forEach(add); setReordered(o.code); }}
+                  onClick={() => { o.items.forEach((i) => { for (let n = 0; n < i.qtd; n += 1) add(i.id); }); setReordered(o.code); }}
                 >
                   {reordered === o.code ? `No carrinho (${count})` : 'Comprar de novo'}
                 </button>
@@ -69,6 +122,8 @@ function Pedidos() {
 }
 
 function Favoritos() {
+  const { getProduct } = useProducts();
+  const FAVORITES = FAVORITE_IDS.map(getProduct).filter(Boolean);
   return (
     <>
       <h2 className="panel-title">Favoritos</h2>
@@ -176,6 +231,7 @@ export default function Perfil() {
     await logout();
     navigate('/login', { replace: true });
   };
+  const orders = useOrders();
   const Panel = PANELS[tab];
 
   return (
@@ -196,7 +252,7 @@ export default function Perfil() {
           <div className="greeting-avatar" aria-hidden="true">{initialOf(user)}</div>
           <div className="greeting-text">
             <h1>Oi, {user.name.split(' ')[0]}!</h1>
-            <p className="muted">Cliente desde {monthYear(user.createdAt)} · {ORDERS.length} pedidos · 2 receitas salvas</p>
+            <p className="muted">Cliente desde {monthYear(user.createdAt)} · {orders.status === 'ready' ? `${orders.orders.length} ${orders.orders.length === 1 ? 'pedido' : 'pedidos'} · ` : ''}2 receitas salvas</p>
           </div>
           <Doodle kind="cowHappy" size={120} className="greeting-cow" />
         </section>
@@ -219,8 +275,8 @@ export default function Perfil() {
           </nav>
 
           <div className="profile-panel">
-            <Panel />
-            {tab !== 'dados' && <p className="sample-note">Pedidos, favoritos e endereços ainda são de exemplo.</p>}
+            <Panel orders={orders} />
+            {['favoritos', 'receitas', 'enderecos'].includes(tab) && <p className="sample-note">Esta parte ainda é de exemplo.</p>}
           </div>
         </div>
       </main>

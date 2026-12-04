@@ -4,8 +4,10 @@ import Doodle from './Doodle';
 
 /** Card do catálogo. `highlighted` mostra a moldura de fio. */
 export default function ProductCard({ product, highlighted = false, onHighlight }) {
-  const { has, add } = useCart();
+  const { has, add, qtyOf } = useCart();
   const added = has(product.id);
+  const soldOut = product.stock === 0;
+  const atLimit = !soldOut && qtyOf(product.id) >= product.stock;
 
   return (
     <article className={`product-card${highlighted ? ' is-highlighted' : ''}`}>
@@ -37,8 +39,9 @@ export default function ProductCard({ product, highlighted = false, onHighlight 
           type="button"
           className={`btn ${added ? 'btn-added' : 'btn-primary'}`}
           onClick={() => add(product.id)}
+          disabled={soldOut || atLimit}
         >
-          {added ? 'Adicionar +1' : 'Adicionar'}
+          {soldOut ? 'Esgotado' : atLimit ? 'Tudo no carrinho' : added ? 'Adicionar +1' : 'Adicionar'}
         </button>
       </div>
     </article>

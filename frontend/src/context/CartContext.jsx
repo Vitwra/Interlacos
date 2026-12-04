@@ -1,22 +1,20 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { getProduct } from '../data/products';
+import { useProducts } from './ProductsContext';
 
 const CartContext = createContext(null);
 const STORAGE_KEY = 'interlacos:cart';
 
-// Carrinho inicial de exemplo, só para a demonstração não começar vazia.
-const DEMO_CART = { b1: 1, l1: 1, q1: 2 };
-
 function loadCart() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) : DEMO_CART;
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return saved && typeof saved === 'object' ? saved : {};
   } catch {
-    return DEMO_CART;
+    return {};
   }
 }
 
 export function CartProvider({ children }) {
+  const { getProduct } = useProducts();
   const [quantities, setQuantities] = useState(loadCart);
 
   useEffect(() => {
@@ -28,21 +26,28 @@ export function CartProvider({ children }) {
   }, [quantities]);
 
   const value = useMemo(() => {
+    // Não deixa passar do estoque que a API informou.
+    const limit = (id, qty) => {
+      const stock = getProduct(id)?.stock;
+      return Math.max(0, stock === undefined ? qty : Math.min(qty, stock));
+    };
+
+    // Se o estoque baixou desde que o item entrou no carrinho, vale o estoque.
     const lines = Object.entries(quantities)
-      .filter(([, qty]) => qty > 0)
-      .map(([id, qty]) => ({ product: getProduct(id), qty }))
-      .filter((line) => line.product);
+      .map(([id, qty]) => ({ product: getProduct(id), qty: limit(id, qty) }))
+      .filter((line) => line.product && line.qty > 0);
 
     return {
       lines,
       count: lines.reduce((sum, l) => sum + l.qty, 0),
       subtotal: lines.reduce((sum, l) => sum + l.qty * l.product.price, 0),
+      qtyOf: (id) => quantities[id] ?? 0,
       has: (id) => (quantities[id] ?? 0) > 0,
-      add: (id) => setQuantities((q) => ({ ...q, [id]: (q[id] ?? 0) + 1 })),
-      setQty: (id, qty) => setQuantities((q) => ({ ...q, [id]: Math.max(0, qty) })),
+      add: (id) => setQuantities((q) => ({ ...q, [id]: limit(id, (q[id] ?? 0) + 1) })),
+      setQty: (id, qty) => setQuantities((q) => ({ ...q, [id]: limit(id, qty) })),
       clear: () => setQuantities({}),
     };
-  }, [quantities]);
+  }, [quantities, getProduct]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

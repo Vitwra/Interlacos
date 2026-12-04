@@ -3,10 +3,11 @@ import Header from '../components/Header';
 import Footer from '../components/Footer';
 import Doodle, { DoodleGroup } from '../components/Doodle';
 import { YarnDivider, YarnPath } from '../components/Yarn';
-import { CATEGORIES, PRODUCTS, formatBRL } from '../data/products';
+import { CATEGORIES, formatBRL } from '../data/products';
+import { useProducts } from '../context/ProductsContext';
 import './Home.css';
 
-const FEATURED = ['b1', 'l1', 'q1', 'h1'].map((id) => PRODUCTS.find((p) => p.id === id));
+const FEATURED_IDS = ['b1', 'l1', 'q1', 'h1'];
 
 const VALUES = [
   { kind: 'yarn', title: 'Feito à mão', text: 'Peças únicas, produzidas em pequena escala.' },
@@ -63,6 +64,8 @@ function HeroScene() {
 }
 
 export default function Home() {
+  const { getProduct } = useProducts();
+  const featured = FEATURED_IDS.map(getProduct).filter(Boolean);
   return (
     <>
       <Header />
@@ -120,7 +123,7 @@ export default function Home() {
           </div>
         </div>
         <div className="featured">
-          {FEATURED.map((p) => (
+          {featured.map((p) => (
             <Link to="/produtos" className="featured-card" key={p.id}>
               <span className="featured-thumb" style={{ background: p.bg }}>
                 <Doodle kind={p.kind} size="58%" />
@@ -135,7 +138,6 @@ export default function Home() {
             Ver tudo
           </Link>
         </div>
-        <p className="sample-note">Produtos, produtoras e preços de exemplo.</p>
       </section>
 
       <YarnDivider color="lilac" variant={2} />

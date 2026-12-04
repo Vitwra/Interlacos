@@ -1,11 +1,15 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Header';
 import Doodle from '../components/Doodle';
 import { YarnPath } from '../components/Yarn';
 import Footer from '../components/Footer';
 import { useCart } from '../context/CartContext';
-import { MAKER_NOTES, formatBRL } from '../data/products';
+import { useAuth } from '../context/AuthContext';
+import { useProducts } from '../context/ProductsContext';
+import LoadState from '../components/LoadState';
+import { api } from '../api';
+import { formatBRL } from '../data/products';
 import './Carrinho.css';
 
 const SHIPPING = {
@@ -14,13 +18,33 @@ const SHIPPING = {
 };
 
 const STEPS = ['Carrinho', 'Entrega', 'Pagamento', 'Pronto!'];
+const YARN_SEGMENTS = ['M0 15 C80 3 150 27 233 15', 'S390 3 466 15', 'S620 27 700 15'];
+
+/** Tela depois que o pedido foi criado. */
+function Confirmacao({ order }) {
+  return (
+    <div className="card cart-done">
+      <Doodle kind="cowHappy" size={130} />
+      <p className="empty-title">Pedido {order.code} recebido!</p>
+      <p className="muted">
+        {order.items.reduce((n, i) => n + i.qtd, 0)} {order.items.length === 1 && order.items[0].qtd === 1 ? 'item' : 'itens'} ·{' '}
+        {SHIPPING[order.delivery].label} · total de <b>{formatBRL(order.total)}</b>
+      </p>
+      <p className="muted">As produtoras vão confirmar a entrega com você. Acompanhe tudo em “Meus pedidos”.</p>
+      <div className="cart-done-actions">
+        <Link to="/perfil" className="btn btn-primary btn-lg">Ver meus pedidos</Link>
+        <Link to="/produtos" className="btn btn-ghost btn-lg">Continuar comprando</Link>
+      </div>
+    </div>
+  );
+}
 
 function Steps({ current = 0 }) {
   return (
     <div className="steps">
       <svg className="steps-yarn" viewBox="0 0 700 30" preserveAspectRatio="none" aria-hidden="true">
         <path className="yarn" stroke="#EADFCF" strokeWidth="6" strokeDasharray="1 9" d="M0 15 C80 3 150 27 233 15 S390 3 466 15 S620 27 700 15" />
-        <YarnPath color="pink" width={9} shine={false} d="M0 15 C80 3 150 27 233 15" />
+        <YarnPath color="pink" width={9} shine={false} d={YARN_SEGMENTS.slice(0, Math.max(1, current)).join(' ')} />
       </svg>
       <ol>
         {STEPS.map((s, i) => (
@@ -34,13 +58,38 @@ function Steps({ current = 0 }) {
 }
 
 export default function Carrinho() {
-  const { lines, count, subtotal, setQty } = useCart();
+  const { lines, count, subtotal, setQty, clear } = useCart();
+  const { status: productsStatus, reload: reloadProducts } = useProducts();
+  const { user, token } = useAuth();
+  const navigate = useNavigate();
   const [ship, setShip] = useState('entrega');
+  const [checkout, setCheckout] = useState({ busy: false, error: '', order: null });
   const [coupon, setCoupon] = useState('');
   const [couponMsg, setCouponMsg] = useState('');
 
   const frete = count > 0 ? SHIPPING[ship].price : 0;
   const makers = [...new Set(lines.map((l) => l.product.maker))];
+
+  const finish = async () => {
+    if (!user) {
+      navigate('/login', { state: { from: '/carrinho' } });
+      return;
+    }
+    setCheckout({ busy: true, error: '', order: null });
+    try {
+      const order = await api('/pedidos', {
+        method: 'POST',
+        token,
+        body: { itens: lines.map((l) => ({ id: l.product.id, qtd: l.qty })), entrega: ship },
+      });
+      clear();
+      reloadProducts(); // o estoque mudou
+      setCheckout({ busy: false, error: '', order });
+    } catch (err) {
+      if (err.status === 409) reloadProducts(); // estoque desatualizado
+      setCheckout({ busy: false, error: err.message, order: null });
+    }
+  };
 
   return (
     <>
@@ -50,10 +99,14 @@ export default function Carrinho() {
       </header>
 
       <main className="container cart">
-        <Steps current={0} />
-        <h1 className="cart-title">Seu carrinho</h1>
+        <Steps current={checkout.order ? 3 : 0} />
+        <h1 className="cart-title">{checkout.order ? 'Pedido feito!' : 'Seu carrinho'}</h1>
 
-        {count === 0 ? (
+        {checkout.order ? (
+          <Confirmacao order={checkout.order} />
+        ) : productsStatus !== 'ready' ? (
+          <LoadState />
+        ) : count === 0 ? (
           <div className="card cart-empty">
             <Doodle kind="cow" size={130} />
             <p className="empty-title">Seu carrinho está vazio</p>
@@ -67,7 +120,7 @@ export default function Carrinho() {
                 <section className="card cart-group" key={maker}>
                   <div className="cart-group-head">
                     <h2>{maker}</h2>
-                    <span className="muted">{MAKER_NOTES[maker]}</span>
+                    <span className="muted">{lines.find((l) => l.product.maker === maker).product.makerNote}</span>
                   </div>
                   {lines.filter((l) => l.product.maker === maker).map(({ product: p, qty }) => (
                     <div className="cart-line" key={p.id}>
@@ -78,11 +131,12 @@ export default function Carrinho() {
                         <div className="cart-name">{p.name}</div>
                         <div className="muted small">{p.desc}</div>
                         {p.perishable && <span className="chip perish">Perecível · entrega em até 2 dias</span>}
+                        {qty >= p.stock && <span className="chip stock-max">{p.stock === 1 ? 'Última unidade' : `Últimas ${p.stock} unidades`}</span>}
                       </div>
                       <div className="qty">
                         <button type="button" onClick={() => setQty(p.id, qty - 1)} aria-label={`Diminuir ${p.name}`}>−</button>
                         <span aria-live="polite">{qty}</span>
-                        <button type="button" onClick={() => setQty(p.id, qty + 1)} aria-label={`Aumentar ${p.name}`}>+</button>
+                        <button type="button" onClick={() => setQty(p.id, qty + 1)} disabled={qty >= p.stock} aria-label={`Aumentar ${p.name}`}>+</button>
                       </div>
                       <div className="cart-total">{formatBRL(p.price * qty)}</div>
                     </div>
@@ -118,12 +172,20 @@ export default function Carrinho() {
                 <dt>Frete</dt><dd>{frete ? formatBRL(frete) : 'Grátis'}</dd>
                 <dt className="grand">Total</dt><dd className="grand">{formatBRL(subtotal + frete)}</dd>
               </dl>
-              <Link to="/perfil" className="btn btn-primary btn-lg btn-block">Continuar para entrega</Link>
+              {checkout.error && <p className="form-error" role="alert">{checkout.error}</p>}
+              <button
+                type="button"
+                className="btn btn-primary btn-lg btn-block"
+                onClick={finish}
+                disabled={checkout.busy}
+                aria-busy={checkout.busy}
+              >
+                {checkout.busy ? 'Enviando pedido…' : user ? 'Finalizar pedido' : 'Entrar para finalizar'}
+              </button>
               <p className="summary-note">Você só paga depois de confirmar a entrega com cada produtora.</p>
             </aside>
           </div>
         )}
-        <p className="sample-note">Itens, frete e regras de entrega de exemplo.</p>
       </main>
       <Footer />
     </>

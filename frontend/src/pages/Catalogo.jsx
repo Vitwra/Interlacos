@@ -6,11 +6,14 @@ import Doodle from '../components/Doodle';
 import { YarnUnderline } from '../components/Yarn';
 import Footer from '../components/Footer';
 import { useCart } from '../context/CartContext';
-import { CATEGORIES, PRODUCTS } from '../data/products';
+import { CATEGORIES, normalize } from '../data/products';
+import { useProducts } from '../context/ProductsContext';
+import LoadState from '../components/LoadState';
 import './Catalogo.css';
 
 export default function Catalogo() {
   const { count } = useCart();
+  const { products, status } = useProducts();
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [highlighted, setHighlighted] = useState(null);
@@ -19,12 +22,12 @@ export default function Catalogo() {
   const current = CATEGORIES.find((c) => c.id === category);
 
   const list = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return PRODUCTS.filter((p) =>
+    const q = normalize(query.trim());
+    return products.filter((p) =>
       (category === 'todos' || p.category === category) &&
-      (!q || `${p.name} ${p.desc} ${p.maker}`.toLowerCase().includes(q)),
+      (!q || normalize(`${p.name} ${p.desc} ${p.maker}`).includes(q)),
     );
-  }, [category, query]);
+  }, [products, category, query]);
 
   const pick = (id) => setParams(id === 'todos' ? {} : { categoria: id });
 
@@ -59,7 +62,7 @@ export default function Catalogo() {
         <div className="tabs" role="tablist" aria-label="Categorias">
           {CATEGORIES.map((c) => {
             const active = c.id === category;
-            const n = c.id === 'todos' ? PRODUCTS.length : PRODUCTS.filter((p) => p.category === c.id).length;
+            const n = c.id === 'todos' ? products.length : products.filter((p) => p.category === c.id).length;
             return (
               <button
                 key={c.id}
@@ -76,7 +79,9 @@ export default function Catalogo() {
           })}
         </div>
 
-        {list.length === 0 ? (
+        {status !== 'ready' ? (
+          <LoadState />
+        ) : list.length === 0 ? (
           <div className="empty">
             <Doodle kind="cow" size={120} />
             <p className="empty-title">Nada por aqui… ainda!</p>
@@ -94,7 +99,6 @@ export default function Catalogo() {
             ))}
           </div>
         )}
-        <p className="sample-note">Produtos, produtoras e preços de exemplo.</p>
       </main>
       <Footer />
     </>
