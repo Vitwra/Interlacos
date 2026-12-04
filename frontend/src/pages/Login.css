@@ -39,3 +39,6 @@
 @media (max-width: 480px) {
   .login-card { padding: 60px 22px 28px; }
 }
+.pw-hint { margin-top: -6px; }
+.terms-check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; font-weight: 600; cursor: pointer; text-align: left; }
+.terms-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--wine); flex: none; }

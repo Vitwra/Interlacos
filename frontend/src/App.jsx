@@ -9,6 +9,9 @@ import RequireAuth from './components/RequireAuth';
 import Produtora from './pages/Produtora';
 import Admin from './pages/Admin';
 import Feiras from './pages/Feiras';
+import Ajuda from './pages/Ajuda';
+import Forum from './pages/Forum';
+import Termos from './pages/Termos';
 
 /** Ao trocar de página, volta ao topo, ou rola até a âncora (#sobre, #contato…). */
 function ScrollManager() {
@@ -32,6 +35,10 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/produtos" element={<Catalogo />} />
         <Route path="/feiras" element={<Feiras />} />
+        <Route path="/ajuda" element={<Ajuda />} />
+        <Route path="/forum" element={<Forum />} />
+        <Route path="/forum/:id" element={<Forum />} />
+        <Route path="/termos" element={<Termos />} />
         <Route path="/carrinho" element={<Carrinho />} />
         <Route path="/perfil" element={<RequireAuth><Perfil /></RequireAuth>} />
         <Route path="/produtora" element={<RequireAuth><Produtora /></RequireAuth>} />

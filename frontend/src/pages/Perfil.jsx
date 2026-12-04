@@ -5,6 +5,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AddressForm, { AddressText } from '../components/AddressForm';
 import { receiveText } from '../data/pickup';
 import FavoriteButton from '../components/FavoriteButton';
+import ReviewForm, { Stars } from '../components/ReviewForm';
+import { TicketsPanel } from '../components/Tickets';
 import ProductArt from '../components/ProductArt';
 import { useAuth, initialOf } from '../context/AuthContext';
 import { Logo } from '../components/Header';
@@ -18,13 +20,14 @@ import './Perfil.css';
 const MENU = [
   { id: 'pedidos', label: 'Meus pedidos', dot: 'var(--yarn-pink)' },
   { id: 'favoritos', label: 'Favoritos', dot: 'var(--yarn-butter)' },
-  { id: 'receitas', label: 'Receitas salvas', dot: 'var(--yarn-lilac)' },
+  { id: 'atendimento', label: 'Atendimento', dot: 'var(--yarn-lilac)' },
   { id: 'enderecos', label: 'Endereços', dot: 'var(--yarn-sage)' },
   { id: 'dados', label: 'Dados da conta', dot: '#9FC3D6' },
 ];
 
 // status do pedido na API: 1 recebido · 2 em preparo · 3 a caminho · 4 entregue
 const STATUS = {
+  0: { label: 'Cancelado', chip: 'var(--line-soft)', color: 'pink', pct: 0 },
   1: { label: 'Recebido', chip: 'var(--pink)', color: 'pink', pct: 6 },
   2: { label: 'Em preparo', chip: 'var(--butter)', color: 'butter', pct: 38 },
   3: { label: 'A caminho', chip: 'var(--sky)', color: 'lilac', pct: 63 },
@@ -58,14 +61,66 @@ function useOrders() {
   const [state, setState] = useState({ status: 'loading', orders: [], error: '' });
 
   const load = useCallback(() => {
-    setState((s) => ({ ...s, status: 'loading' }));
+    setState((s) => ({ ...s, status: s.status === 'ready' ? 'ready' : 'loading' }));
     api('/pedidos', { token })
       .then((orders) => setState({ status: 'ready', orders, error: '' }))
       .catch((err) => setState({ status: 'error', orders: [], error: err.message }));
   }, [token]);
 
   useEffect(() => { load(); }, [load]);
-  return { ...state, reload: load };
+  // troca um pedido atualizado (depois de cancelar ou avaliar)
+  const replace = useCallback((order) => setState((s) => ({ ...s, orders: s.orders.map((o) => (o.code === order.code ? order : o)) })), []);
+  return { ...state, reload: load, replace };
+}
+
+function CanceledText({ c, maker }) {
+  const who = c.por === 'cliente' ? 'Você cancelou' : c.tipo === 'recusado' ? `${maker} recusou` : `${maker} cancelou`;
+  return <span className="pay-receive muted small">{who}{c.motivo ? `: “${c.motivo}”` : ''} · nada a pagar</span>;
+}
+
+/** Cancelar (antes do preparo), avaliar (depois da entrega) e pedir ajuda, por produtora. */
+function MakerActions({ order, maker, part, status, onUpdated }) {
+  const { token } = useAuth();
+  const [mode, setMode] = useState(null); // null · 'cancelar' · 'avaliar'
+  const [motivo, setMotivo] = useState('');
+  const [state, setState] = useState({ busy: false, error: '' });
+  const help = `/ajuda?pedido=${encodeURIComponent(order.code)}&produtora=${encodeURIComponent(maker)}`;
+
+  const cancel = async () => {
+    setState({ busy: true, error: '' });
+    try {
+      onUpdated(await api(`/pedidos/${encodeURIComponent(order.code)}/cancelar`, { method: 'POST', token, body: { produtora: maker, motivo } }));
+      setMode(null);
+      setState({ busy: false, error: '' });
+    } catch (err) { setState({ busy: false, error: err.message }); }
+  };
+
+  if (part.cancelado) return null;
+  if (mode === 'avaliar') {
+    return <div className="maker-actions is-open"><ReviewForm order={order} maker={maker} current={part.avaliacao} onSaved={onUpdated} onCancel={() => setMode(null)} /></div>;
+  }
+  if (mode === 'cancelar') {
+    return (
+      <div className="maker-actions is-open cancel-box">
+        <label htmlFor={`mot-${order.code}-${maker}`}>Cancelar a parte de {maker}? Conte o motivo para ela (opcional)</label>
+        <input id={`mot-${order.code}-${maker}`} className="input" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+        <div className="data-actions">
+          <button type="button" className="btn btn-danger" disabled={state.busy} onClick={cancel}>{state.busy ? 'Cancelando…' : 'Confirmar cancelamento'}</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setMode(null)}>Voltar</button>
+        </div>
+        {state.error && <p className="form-error" role="alert">{state.error}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="maker-actions">
+      {status === 4 && (part.avaliacao
+        ? <span className="small">Sua avaliação: <Stars value={part.avaliacao.nota} /> <button type="button" className="link-btn" onClick={() => setMode('avaliar')}>Editar</button></span>
+        : <button type="button" className="btn btn-soft btn-sm" onClick={() => setMode('avaliar')}>Avaliar a compra</button>)}
+      {status === 1 && <button type="button" className="link-btn danger" onClick={() => setMode('cancelar')}>Cancelar</button>}
+      <Link to={help} className="link-btn">Problema com este pedido?</Link>
+    </div>
+  );
 }
 
 function Pedidos({ orders }) {
@@ -109,7 +164,7 @@ function Pedidos({ orders }) {
           <article className="card order" key={o.code}>
             <div className="order-head">
               <h3>Pedido {o.code} · {describe(o.items)}</h3>
-              <span className="price">{formatBRL(o.total)}</span>
+              <span className="price">{o.status === 0 ? <s>{formatBRL(o.total)}</s> : formatBRL(o.aPagar ?? o.total)}</span>
             </div>
             <p className="muted small">{shortDate(o.createdAt)} · {makers}</p>
             <YarnProgress value={s.pct} color={s.color} />
@@ -126,8 +181,13 @@ function Pedidos({ orders }) {
                         <span className="pay-maker">{maker}</span>
                         {Object.keys(o.porProdutora).length > 1 && <span className="muted small">{STATUS[st].label}</span>}
                         <b className="pay-value">{formatBRL(p.valor)}</b>
-                        <span className={`pay-state${p.pago ? ' is-paid' : ''}`}>{p.pago ? 'Pago' : 'A pagar'}</span>
-                        {o.fulfillment?.[maker] && <ReceiveText f={o.fulfillment[maker]} />}
+                        {p.cancelado
+                          ? <span className="pay-state is-canceled">{p.cancelado.tipo === 'recusado' ? 'Recusado' : 'Cancelado'}</span>
+                          : <span className={`pay-state${p.pago ? ' is-paid' : ''}`}>{p.pago ? 'Pago' : 'A pagar'}</span>}
+                        {p.cancelado
+                          ? <CanceledText c={p.cancelado} maker={maker} />
+                          : o.fulfillment?.[maker] && <ReceiveText f={o.fulfillment[maker]} />}
+                        <MakerActions order={o} maker={maker} part={p} status={st} onUpdated={orders.replace} />
                       </li>
                     );
                   })}
@@ -202,19 +262,12 @@ function Favoritos() {
   );
 }
 
-function Receitas() {
+function Atendimento({ orders }) {
   return (
     <>
-      <h2 className="panel-title">Receitas salvas</h2>
-      <article className="recipe" style={{ background: 'var(--lilac)' }}>
-        <h3>Colete de lã de alpaca</h3>
-        <p>3 novelos de lã de alpaca… · por Zenilda Ferreira</p>
-      </article>
-      <article className="recipe" style={{ background: 'var(--sage)' }}>
-        <h3>Encontro semanal de crochê</h3>
-        <p>Aviso para moradores de João Monlevade · por Marlei Pereira</p>
-      </article>
-      <Link to="/#comunidade" className="more-link">Ver mais na comunidade →</Link>
+      <h2 className="panel-title">Atendimento</h2>
+      <p className="muted">Suas dúvidas, reclamações e sugestões. Veja também as <Link to="/ajuda">perguntas frequentes</Link>.</p>
+      <TicketsPanel orders={orders.orders} empty="Você ainda não abriu nenhum chamado." />
     </>
   );
 }
@@ -315,14 +368,53 @@ function Dados() {
           {state.error && <span className="form-error" role="alert">{state.error}</span>}
         </div>
       </form>
+      <p className="muted small">Como usamos seus dados: <Link to="/termos">termos de uso e política de privacidade</Link>.</p>
+      <DeleteAccount />
     </>
+  );
+}
+
+/** Excluir a conta (LGPD): pede a senha de novo. */
+function DeleteAccount() {
+  const { deleteAccount } = useAuth();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [senha, setSenha] = useState('');
+  const [state, setState] = useState({ busy: false, error: '' });
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setState({ busy: true, error: '' });
+    try {
+      await deleteAccount(senha);
+      navigate('/', { replace: true });
+    } catch (err) { setState({ busy: false, error: err.message }); }
+  };
+
+  if (!open) return <button type="button" className="link-btn danger delete-account" onClick={() => setOpen(true)}>Excluir minha conta</button>;
+  return (
+    <form className="card data-form danger-zone" onSubmit={submit}>
+      <div className="wide">
+        <h3>Excluir minha conta</h3>
+        <p className="small">
+          Apagamos seu nome, e-mail, telefone e endereços. Os pedidos continuam no histórico das produtoras, sem seus dados.
+          Não dá para desfazer. Pedidos em andamento precisam ser entregues ou cancelados antes.
+        </p>
+      </div>
+      <div className="field"><label htmlFor="del-pw">Confirme sua senha</label><input id="del-pw" type="password" className="input" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" /></div>
+      <div className="data-actions">
+        <button type="submit" className="btn btn-danger" disabled={state.busy || !senha}>{state.busy ? 'Excluindo…' : 'Excluir para sempre'}</button>
+        <button type="button" className="btn btn-ghost" onClick={() => { setOpen(false); setSenha(''); }}>Voltar</button>
+        {state.error && <span className="form-error" role="alert">{state.error}</span>}
+      </div>
+    </form>
   );
 }
 
 const monthYear = (iso) =>
   new Date(iso).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace(' de ', ' ');
 
-const PANELS = { pedidos: Pedidos, favoritos: Favoritos, receitas: Receitas, enderecos: Enderecos, dados: Dados };
+const PANELS = { pedidos: Pedidos, favoritos: Favoritos, atendimento: Atendimento, enderecos: Enderecos, dados: Dados };
 
 export default function Perfil() {
   const { count } = useCart();
@@ -357,7 +449,7 @@ export default function Perfil() {
           <div className="greeting-avatar" aria-hidden="true">{initialOf(user)}</div>
           <div className="greeting-text">
             <h1>Oi, {user.name.split(' ')[0]}!</h1>
-            <p className="muted">Cliente desde {monthYear(user.createdAt)} · {orders.status === 'ready' ? `${orders.orders.length} ${orders.orders.length === 1 ? 'pedido' : 'pedidos'} · ` : ''}2 receitas salvas</p>
+            <p className="muted">Cliente desde {monthYear(user.createdAt)}{orders.status === 'ready' ? ` · ${orders.orders.length} ${orders.orders.length === 1 ? 'pedido' : 'pedidos'}` : ''}</p>
           </div>
           <Doodle kind="cowHappy" size={120} className="greeting-cow" />
         </section>
@@ -393,7 +485,6 @@ export default function Perfil() {
 
           <div className="profile-panel">
             <Panel orders={orders} />
-            {tab === 'receitas' && <p className="sample-note">Esta parte ainda é de exemplo.</p>}
           </div>
         </div>
       </main>

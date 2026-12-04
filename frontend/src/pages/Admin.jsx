@@ -1,3 +1,4 @@
+import { TicketList, TicketThread, useTickets } from '../components/Tickets';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Logo } from '../components/Header';
@@ -246,7 +247,35 @@ function Cupons() {
   );
 }
 
-const TABS = [['produtoras', 'Produtoras', Produtoras], ['cupons', 'Cupons', Cupons]];
+/** Todos os chamados, filtrados pelo andamento; a equipe responde e muda o andamento. */
+function Atendimento() {
+  const tickets = useTickets('/atendimentos?todos=1');
+  const [filter, setFilter] = useState('pendentes');
+  const [open, setOpen] = useState(null);
+  const FILTERS = [
+    ['pendentes', 'Esperando a equipe', (t) => t.status !== 'resolvido' && t.ultima !== 'equipe'],
+    ['abertos', 'Não resolvidos', (t) => t.status !== 'resolvido'],
+    ['resolvidos', 'Resolvidos', (t) => t.status === 'resolvido'],
+    ['todos', 'Todos', () => true],
+  ];
+  if (open) return <TicketThread code={open} onBack={() => setOpen(null)} onChanged={tickets.reload} />;
+  const test = FILTERS.find(([id]) => id === filter)[2];
+  return (
+    <div className="maker-list">
+      <div className="maker-filters" role="tablist" aria-label="Filtrar chamados">
+        {FILTERS.map(([id, label, fn]) => (
+          <button key={id} type="button" role="tab" aria-selected={filter === id} className={`chip-btn${filter === id ? ' is-active' : ''}`} onClick={() => setFilter(id)}>
+            {label} <span className="tab-count">{tickets.list.filter(fn).length}</span>
+          </button>
+        ))}
+      </div>
+      <p className="muted small">Moderação do fórum: abra o <Link to="/forum">fórum</Link> com esta conta para remover tópicos e comentários.</p>
+      <TicketList tickets={{ ...tickets, list: tickets.list.filter(test) }} onOpen={setOpen} showOwner empty="Nenhum chamado aqui." />
+    </div>
+  );
+}
+
+const TABS = [['produtoras', 'Produtoras', Produtoras], ['cupons', 'Cupons', Cupons], ['atendimento', 'Atendimento', Atendimento]];
 
 export default function Admin() {
   const { user } = useAuth();
@@ -273,7 +302,7 @@ export default function Admin() {
           <div className="greeting-text">
             <p className="kicker">Administração</p>
             <h1>Interlaços</h1>
-            <p className="muted">Quem vende na loja e os cupons de desconto.</p>
+            <p className="muted">Quem vende na loja, cupons de desconto e atendimento.</p>
           </div>
           <Doodle kind="yarn" size={100} className="greeting-cow" />
         </section>

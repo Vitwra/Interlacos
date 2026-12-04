@@ -30,13 +30,16 @@ são repassadas para cá pelo proxy do Vite.
 | POST   | `/api/feiras/:id/participar` | produtora | `{ vou: true \| false }` |
 | GET    | `/api/produtos`          |       | Lista produtos (`?categoria=laticinios&busca=queijo`) |
 | GET    | `/api/produtos/:id`      |       | Um produto                                       |
-| POST   | `/api/auth/cadastro`     |       | `{ nome, email, senha }` → `{ token, usuario }`  |
-| POST   | `/api/auth/login`        |       | `{ email, senha }` → `{ token, usuario }`        |
+| POST   | `/api/auth/cadastro`     |       | `{ nome, email, senha (8+), aceite: true }` → `{ token, usuario }` |
+| POST   | `/api/auth/login`        |       | `{ email, senha }` → `{ token, usuario }` (5 erros por e-mail em 15 min → 429) |
 | POST   | `/api/auth/sair`         |  ✓    | Encerra a sessão                                 |
 | GET    | `/api/auth/eu`           |  ✓    | Dados de quem está logado                        |
 | PATCH  | `/api/auth/eu`           |  ✓    | `{ nome?, telefone? }`                           |
+| DELETE | `/api/auth/eu`           |  ✓    | `{ senha }` → exclui a conta e anonimiza os pedidos (LGPD) |
 | GET    | `/api/pedidos`           |  ✓    | Pedidos do usuário                               |
 | GET    | `/api/pedidos/:codigo`   |  ✓    | Um pedido                                        |
+| POST   | `/api/pedidos/:codigo/cancelar` | ✓ | `{ produtora?, motivo? }`: só enquanto a parte está "Recebido"; devolve o estoque |
+| PUT    | `/api/pedidos/:codigo/avaliacao` | ✓ | `{ produtora, nota, aspectos: { produto, descricao, atendimento, recebimento }, recomenda: 0..10, conselho? }`, depois da entrega |
 | POST   | `/api/pedidos`           |  ✓    | `{ itens: [{ id, qtd }], recebimento: { "<produtora>": { tipo: "entrega" } \| { tipo: "retirada", pontoId } \| { tipo: "feira", feiraId } }, enderecoId?, cupom? }` |
 | GET    | `/api/favoritos`         |  ✓    | Ids dos produtos favoritos                       |
 | PUT    | `/api/favoritos/:id`     |  ✓    | Favorita um produto                              |
@@ -47,7 +50,8 @@ são repassadas para cá pelo proxy do Vite.
 | POST   | `/api/enderecos/:id/principal` | ✓ | Torna o endereço principal                      |
 | DELETE | `/api/enderecos/:id`     |  ✓    | Remove                                           |
 | GET    | `/api/produtora/pedidos` | produtora | Pedidos com itens da produtora              |
-| PATCH  | `/api/produtora/pedidos/:codigo` | produtora | `{ status?: 1..4, pago?: true \| false }` (código com `encodeURIComponent`, ex.: `%231001`) |
+| PATCH  | `/api/produtora/pedidos/:codigo` | produtora | `{ status?: 1..4, pago?: true \| false }` ou `{ cancelar: true, motivo }` (código com `encodeURIComponent`, ex.: `%231001`) |
+| GET    | `/api/produtora/avaliacoes` | produtora | Médias, índice de recomendação e recados dos clientes |
 | GET/PUT | `/api/produtora/perfil` | produtora | `{ nota, fazEntrega, taxaEntrega, areaEntrega, pontos: [{ id?, tipo, nome, endereco, quando }] }` |
 | GET    | `/api/produtora/produtos` | produtora | Produtos dela, inclusive pausados              |
 | POST   | `/api/produtora/produtos` | produtora | `{ name, desc, category, price, stock, perishable?, kind?, bg?, active? }` |
@@ -60,6 +64,17 @@ são repassadas para cá pelo proxy do Vite.
 | DELETE | `/api/admin/produtoras/:email` | admin | Tira o acesso (só as cadastradas pelo site)   |
 | GET/POST | `/api/admin/cupons`    | admin | Lista / cria `{ codigo, tipo: "percentual" \| "valor", valor, minimo? }` |
 | PUT/DELETE | `/api/admin/cupons/:codigo` | admin | Altera (ex.: `{ ativo: false }`) / apaga   |
+| GET    | `/api/atendimentos`      |  ✓    | Meus chamados e os que citam pedidos meus (produtora); `?todos=1` para a equipe |
+| POST   | `/api/atendimentos`      |  ✓    | `{ tipo: duvida\|reclamacao\|sugestao, assunto, mensagem, pedido?, produtora? }` |
+| GET    | `/api/atendimentos/:code` |  ✓   | Conversa (quem abriu, equipe e produtoras do pedido) |
+| POST   | `/api/atendimentos/:code/mensagens` | ✓ | `{ texto }` |
+| PATCH  | `/api/atendimentos/:code` |  ✓   | `{ status: aberto\|em_analise\|resolvido }` (equipe; quem abriu só encerra/reabre) |
+| GET    | `/api/forum/categorias`  |       | Assuntos do fórum                                |
+| GET    | `/api/forum/topicos`     |       | `?categoria=&q=&produtora=`                      |
+| GET    | `/api/forum/topicos/:id` |       | Tópico com comentários (removidos aparecem sem texto) |
+| POST   | `/api/forum/topicos`     |  ✓    | `{ titulo, corpo, categoria, produtora? }` (5 por hora) |
+| POST   | `/api/forum/topicos/:id/comentarios` | ✓ | `{ corpo }` (30 por hora)                  |
+| DELETE | `/api/forum/topicos/:id[/comentarios/:cid]` | ✓ | Remoção lógica: autor ou administração |
 
 As rotas de endereço devolvem a lista inteira atualizada. `GET /api/auth/eu` também
 traz `favorites`, `addresses`, `role` (`cliente` ou `produtora`) e `maker`.
@@ -95,6 +110,26 @@ No pedido, o cliente escolhe por produtora: entrega (paga a taxa a ela), um loca
 fixo ou uma feira. O pedido guarda uma cópia da escolha (`fulfillment`), então
 mudar os locais depois não altera pedidos antigos. Endereço só é pedido se alguma
 produtora for entregar.
+
+## Pedido: cancelar e recusar
+
+Andamento por produtora: 1 Recebido → 2 Em preparo → 3 A caminho/Pronto para retirada → 4 Entregue, ou 0 Cancelado.
+
+- O cliente cancela a parte de uma produtora (ou o pedido todo) só enquanto ela está em "Recebido".
+- A produtora recusa (em "Recebido") ou cancela (em preparo ou a caminho) sempre com motivo, que o cliente vê.
+  Se ela marcou o pagamento, precisa devolver e desfazer antes.
+- Cancelar devolve o estoque. A parte cancelada sai do "a pagar" do cliente.
+
+## Avaliação, atendimento e fórum
+
+- **Avaliação**: depois da entrega, o cliente dá nota geral e por aspecto (1 a 5), diz de 0 a 10 se
+  recomendaria e pode deixar um recado. A média vai para `GET /api/produtoras` (`avaliacao`); o recado e o
+  índice de recomendação (NPS) só a produtora vê.
+- **Atendimento**: chamados com conversa. Se citar um pedido, as produtoras dele também veem e respondem
+  (sem o e-mail do cliente). A equipe responde e muda o andamento.
+- **Fórum**: ler é aberto; escrever pede login. Nome público abreviado ("Ana T."). Remover é lógico.
+- **Limites**: login (5 erros por e-mail, 30 por IP em 15 min), chamados (10 por dia), mensagens (40 por hora),
+  tópicos (5 por hora) e comentários (30 por hora). Ficam em memória.
 
 ## Pagamento
 
@@ -143,8 +178,11 @@ src/
   coupons.js       regras dos cupons
   makers.js        perfil de entrega/retirada de cada produtora
   fairs.js         agenda de feiras e eventos
-  data/seed.js     produtos, categorias, produtoras e frete iniciais
-  routes/          produtos, auth, pedidos, conta (favoritos e endereços), produtora, admin
+  reviews.js       avaliação de satisfação (médias e índice de recomendação)
+  limits.js        limite de tentativas e nome público ("Ana T.")
+  data/seed.js     produtos, categorias, produtoras, feiras e tópicos iniciais
+  routes/          produtos, auth, pedidos, conta (favoritos e endereços), produtora, admin,
+                   feiras, atendimento, forum
 test/api.test.js   testes com node:test
 ```
 

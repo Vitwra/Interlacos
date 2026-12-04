@@ -79,3 +79,19 @@
 .fair-toggle-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .fair-toggle-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 18px; background: var(--bg); }
 .fair-toggle-list li.is-on { background: #e6f0e4; }
+
+/* cancelado / recusado */
+.canceled-box { padding: 12px 16px; border-radius: 16px; background: var(--line-soft); font-size: 14px; }
+.order-review { margin: 4px 0; }
+
+/* avaliações */
+.reviews-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; align-items: center; padding: 24px 28px; }
+.reviews-big, .nps-box { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.reviews-avg { font-family: var(--font-title); font-size: 48px; line-height: 1; }
+.reviews-big .stars { font-size: 22px; }
+.aspect-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.aspect-bars li { display: grid; grid-template-columns: 1fr 90px 32px; gap: 10px; align-items: center; }
+.aspect-bars .bar { height: 10px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+.aspect-bars .bar span { display: block; height: 100%; background: #d99a1e; border-radius: 999px; }
+.review-card { padding: 18px 22px; display: flex; flex-direction: column; gap: 6px; }
+.review-quote { margin: 4px 0 0; padding: 10px 14px; border-left: 4px solid var(--yarn-lilac); background: var(--bg); border-radius: 0 14px 14px 0; font-style: italic; }

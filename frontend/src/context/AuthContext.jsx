@@ -43,7 +43,12 @@ export function AuthProvider({ children }) {
     token,
     status,
     login: async (email, senha) => saveSession(await api('/auth/login', { method: 'POST', body: { email, senha } })),
-    register: async (nome, email, senha) => saveSession(await api('/auth/cadastro', { method: 'POST', body: { nome, email, senha } })),
+    register: async (nome, email, senha, aceite) => saveSession(await api('/auth/cadastro', { method: 'POST', body: { nome, email, senha, aceite } })),
+    /** Exclui a conta (pede a senha) e sai. */
+    deleteAccount: async (senha) => {
+      await api('/auth/eu', { method: 'DELETE', token, body: { senha } });
+      clearSession();
+    },
     logout: async () => {
       try { await api('/auth/sair', { method: 'POST', token }); } catch { /* sai mesmo assim */ }
       clearSession();

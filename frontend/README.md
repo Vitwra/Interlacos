@@ -18,11 +18,14 @@ npm run build    # gera a versão de produção em dist/
 | `/`          | Home: Sobre, Produtos, Comunidade, Contato e ajuda      |
 | `/login`     | Login e cadastro                                        |
 | `/produtos`  | Catálogo com abas (`?categoria=bolsas`), busca e filtro por produtora (`?produtora=`) |
+| `/ajuda`     | Perguntas frequentes e atendimento (chamados com conversa) |
+| `/forum`     | Fórum da comunidade; `/forum/:id` abre um tópico         |
+| `/termos`    | Termos de uso e política de privacidade                  |
 | `/feiras`    | Agenda de feiras e eventos; produtoras marcam presença e cadastram feiras |
 | `/carrinho`  | Carrinho agrupado por produtora, entrega ou retirada    |
-| `/perfil`    | Pedidos, favoritos, receitas, endereços, dados          |
+| `/perfil`    | Pedidos (cancelar, avaliar, pedir ajuda), favoritos, atendimento, endereços, dados (e excluir a conta) |
 | `/admin`     | Administração: produtoras e cupons (só e-mails de `ADMINS`) |
-| `/produtora` | Pedidos recebidos e andamento; `?aba=produtos` cadastra e edita produtos, `?aba=entrega` define entrega e locais de retirada (só contas de produtora) |
+| `/produtora` | Pedidos recebidos e andamento; `?aba=produtos` cadastra e edita produtos, `?aba=entrega` define entrega e locais de retirada, `?aba=avaliacoes` e `?aba=atendimento` (só contas de produtora) |
 
 ## Onde mexer
 
@@ -42,5 +45,5 @@ da compra e área da produtora usam a API de `../backend`. Suba os dois
 (`npm run dev` em cada pasta); o Vite repassa `/api` para a porta 3001.
 Para outro endereço, defina `VITE_API_URL` (ex.: `https://minha-api.com/api`).
 
-As receitas do perfil ainda são de exemplo. O carrinho fica no
-navegador (`localStorage`) até virar pedido.
+O carrinho fica no navegador (`localStorage`) até virar pedido. A recuperação de senha
+por e-mail ainda não existe (o link leva à Ajuda).

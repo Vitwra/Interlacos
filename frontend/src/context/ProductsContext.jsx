@@ -34,6 +34,7 @@ export function ProductsProvider({ children }) {
     const makerByName = new Map(makers.map((m) => [m.name, m]));
     return {
       products,
+      makers,
       getMaker: (name) => makerByName.get(name),
       fairs,
       fairsOf: (name) => fairs.filter((f) => f.produtoras.includes(name)),

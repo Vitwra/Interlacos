@@ -1,7 +1,8 @@
 // Regras de pedido usadas pelo cliente e pela produtora.
 
-// 1 recebido · 2 em preparo · 3 a caminho · 4 entregue
-export const STATUS = { 1: 'Recebido', 2: 'Em preparo', 3: 'A caminho', 4: 'Entregue' };
+// 1 recebido · 2 em preparo · 3 a caminho · 4 entregue · 0 cancelado (ou recusado)
+export const STATUS = { 0: 'Cancelado', 1: 'Recebido', 2: 'Em preparo', 3: 'A caminho', 4: 'Entregue' };
+export const isStep = (n) => Number.isInteger(n) && n >= 1 && n <= 4;
 
 /**
  * Cada produtora do pedido tem o próprio andamento (makerStatus).
@@ -13,8 +14,30 @@ export function ensureMakerStatus(order) {
     const makers = [...new Set(order.items.map((i) => i.maker))];
     order.makerStatus = Object.fromEntries(makers.map((m) => [m, order.status ?? 1]));
   }
-  order.status = Math.min(...Object.values(order.makerStatus));
+  // partes canceladas (0) não seguram o andamento; tudo cancelado → 0
+  const active = Object.values(order.makerStatus).filter((s) => s > 0);
+  order.status = active.length ? Math.min(...active) : 0;
   return order;
+}
+
+/**
+ * Cancela a parte de uma produtora: devolve o estoque e guarda quem cancelou e por quê.
+ * tipo: 'recusado' quando a produtora recusa antes de começar; senão 'cancelado'.
+ */
+export function cancelMakerPart(db, order, maker, { por, motivo = null }) {
+  ensureMakerStatus(order);
+  const before = order.makerStatus[maker];
+  for (const item of order.items.filter((i) => i.maker === maker)) {
+    const product = db.data.products.find((p) => p.id === item.id);
+    if (product) product.stock += item.qtd;
+  }
+  order.makerStatus[maker] = 0;
+  order.makerCanceled ??= {};
+  order.makerCanceled[maker] = {
+    por, motivo, em: new Date().toISOString(),
+    tipo: por === 'produtora' && before === 1 ? 'recusado' : 'cancelado',
+  };
+  ensureMakerStatus(order);
 }
 
 /**
@@ -55,14 +78,20 @@ export function paymentsOf(order) {
 /** Pedido como o cliente vê. */
 export function toCustomerOrder(order) {
   ensureMakerStatus(order);
-  const { userId, makerPaid, ...rest } = order;
+  const { userId, makerPaid, makerCanceled = {}, reviews = {}, ...rest } = order;
   const shares = makerShares(order);
   const payments = paymentsOf(order);
-  const porProdutora = Object.fromEntries(Object.keys(shares).map((m) => [m, { ...shares[m], ...payments[m] }]));
+  const porProdutora = Object.fromEntries(Object.keys(shares).map((m) => [m, {
+    ...shares[m], ...payments[m],
+    cancelado: makerCanceled[m] ?? null,
+    avaliacao: reviews[m] ?? null,
+  }]));
+  const ativas = Object.entries(porProdutora).filter(([, p]) => !p.cancelado);
   return {
     ...rest,
     statusLabel: STATUS[order.status],
     porProdutora,
-    pago: Object.values(payments).every((p) => p.pago),
+    aPagar: Math.round(ativas.reduce((sum, [, p]) => sum + p.valor, 0) * 100) / 100, // sem as partes canceladas
+    pago: ativas.length > 0 && ativas.every(([, p]) => p.pago),
   };
 }

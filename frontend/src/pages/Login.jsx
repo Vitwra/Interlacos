@@ -27,6 +27,7 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [form, setForm] = useState({ nome: '', email: '', senha: '' });
+  const [aceite, setAceite] = useState(false);
   const [error, setError] = useState('');
   const isLogin = mode === 'login';
 
@@ -37,17 +38,21 @@ export default function Login() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.email.includes('@') || form.senha.length < 6 || (!isLogin && !form.nome.trim())) {
+    if (!isLogin && !aceite) {
+      setError('Para criar a conta, aceite os termos de uso e a política de privacidade.');
+      return;
+    }
+    if (!form.email.includes('@') || !form.senha || (!isLogin && (form.senha.length < 8 || !form.nome.trim()))) {
       setError(isLogin
-        ? 'Confira o e-mail e a senha (mínimo de 6 caracteres).'
-        : 'Preencha nome, e-mail e uma senha com pelo menos 6 caracteres.');
+        ? 'Confira o e-mail e a senha.'
+        : 'Preencha nome, e-mail e uma senha com pelo menos 8 caracteres.');
       return;
     }
     setError('');
     setBusy(true);
     try {
       if (isLogin) await login(form.email.trim(), form.senha);
-      else await register(form.nome.trim(), form.email.trim(), form.senha);
+      else await register(form.nome.trim(), form.email.trim(), form.senha, aceite);
       navigate(destination, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -107,7 +112,14 @@ export default function Login() {
           </div>
         </div>
 
-        {isLogin && <a href="#" className="forgot">Esqueci minha senha</a>}
+        {!isLogin && <p className="muted small pw-hint">Use pelo menos 8 caracteres.</p>}
+        {isLogin && <Link to="/ajuda?assunto=senha" className="forgot">Esqueci minha senha</Link>}
+        {!isLogin && (
+          <label className="check terms-check">
+            <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} />
+            <span>Li e aceito os <Link to="/termos" target="_blank">termos de uso e a política de privacidade</Link>.</span>
+          </label>
+        )}
 
         {error && <p className="form-error" role="alert">{error}</p>}
 
@@ -115,8 +127,6 @@ export default function Login() {
           {busy ? (isLogin ? 'Entrando…' : 'Criando sua conta…') : (isLogin ? 'Entrar' : 'Criar minha conta')}
         </button>
 
-        <div className="or"><span />ou<span /></div>
-        <button type="button" className="btn btn-ghost btn-block">Receber código por e-mail</button>
 
         <p className="switch">
           {isLogin ? 'Ainda não tem conta?' : 'Já tem conta?'}{' '}

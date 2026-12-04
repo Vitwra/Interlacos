@@ -45,8 +45,8 @@ export default function Header({ showNav = true }) {
           <Link to="/#sobre">Sobre</Link>
           <NavLink to="/produtos">Produtos</NavLink>
           <NavLink to="/feiras">Feiras</NavLink>
-          <Link to="/#comunidade">Comunidade</Link>
-          <Link to="/#contato">Contato</Link>
+          <NavLink to="/forum">Fórum</NavLink>
+          <NavLink to="/ajuda">Ajuda</NavLink>
         </nav>
       )}
       <div className="header-actions">

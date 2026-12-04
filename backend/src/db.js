@@ -2,11 +2,13 @@
 // de verdade (SQLite, PostgreSQL…) quando o projeto crescer.
 import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { PRODUCTS, MAKERS, seedFairs } from './data/seed.js';
+import { PRODUCTS, MAKERS, seedFairs, seedTopics } from './data/seed.js';
 
 const empty = () => ({ users: [], sessions: [], orders: [], products: structuredClone(PRODUCTS), makerAccounts: [], coupons: [],
   makers: structuredClone(MAKERS), // perfil de entrega/retirada de cada produtora
-  fairs: seedFairs() }); // feiras e eventos
+  fairs: seedFairs(), // feiras e eventos
+  tickets: [],          // atendimento (dúvidas, reclamações, sugestões)
+  topics: seedTopics() }); // fórum
 
 /**
  * Ajusta bancos criados antes das feiras: locais do tipo feira/evento/encontro

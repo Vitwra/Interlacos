@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { api } from '../api';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import Doodle, { DoodleGroup } from '../components/Doodle';
@@ -16,11 +18,7 @@ const VALUES = [
   { kind: 'chat', title: 'Comunidade', text: 'Receitas, dicas e encontros para aprender junto.' },
 ];
 
-const POSTS = [
-  { author: 'Marlei Pereira', color: 'var(--butter)', side: 'left', text: <><b>Aviso:</b> moradores de João Monlevade, estamos organizando um encontro semanal para trocar saberes sobre crochê.</> },
-  { author: 'Zenilda Ferreira', color: 'var(--lilac)', side: 'right', text: 'Tenho uma receita de colete com linha de lã de alpaca. Segue a receita: 3 novelos de lã de alpaca…' },
-  { author: 'Marina Sena', color: 'var(--sage)', side: 'left indent', text: 'Adorei a receita e já comecei a produzir o meu para o inverno!' },
-];
+const POST_COLORS = ['var(--butter)', 'var(--lilac)', 'var(--sage)'];
 
 const CONTACTS = [
   ['E-mail', 'interlacos@interlacos.com'],
@@ -30,9 +28,9 @@ const CONTACTS = [
 ];
 
 const FAQ = [
-  ['Como funciona a entrega?', 'Cada produtora combina a entrega na região ou a retirada no encontro semanal. O prazo aparece no carrinho.'],
-  ['Os queijos e as verduras chegam frescos?', 'Perecíveis saem no dia da entrega, e a validade fica visível no produto.'],
-  ['Quero vender na Interlaços', 'Mande uma mensagem pelo e-mail ou Instagram contando o que você produz.'],
+  ['Como funciona a entrega?', 'No carrinho você escolhe, para cada produtora: buscar no local dela, retirar numa feira na data marcada ou receber em casa, se ela entregar (com taxa paga a ela).'],
+  ['Como eu pago?', 'Direto com a produtora, na retirada ou na entrega. O site não cobra nada.'],
+  ['Quero vender na Interlaços', 'Abra um chamado na página de Ajuda contando o que você produz. A equipe libera seu acesso de produtora.'],
 ];
 
 const HERO_YARN = 'M-20 300 C90 300 120 170 230 180 S330 330 450 290 S560 110 650 120 S770 320 880 270 S990 100 1090 140 S1200 300 1260 280';
@@ -66,6 +64,8 @@ function HeroScene() {
 
 export default function Home() {
   const { getProduct } = useProducts();
+  const [posts, setPosts] = useState([]);
+  useEffect(() => { api('/forum/topicos').then((list) => setPosts(list.slice(0, 3))).catch(() => setPosts([])); }, []);
   const featured = FEATURED_IDS.map(getProduct).filter(Boolean);
   return (
     <>
@@ -152,14 +152,15 @@ export default function Home() {
             experiências e receitas de como criar uma peça especial e conte para a loja o que achou de
             um item comprado: dicas e sugestões são sempre bem-vindas.
           </p>
-          <Link to="/login" className="btn btn-accent btn-lg community-cta">Venha participar! :3</Link>
+          <Link to="/forum" className="btn btn-accent btn-lg community-cta">Venha participar! :3</Link>
         </div>
         <div className="posts">
-          {POSTS.map((post) => (
-            <figure key={post.author} className={`post ${post.side}`} style={{ background: post.color }}>
-              <p>{post.text}</p>
-              <figcaption>{post.author}</figcaption>
-            </figure>
+          {posts.map((post, i) => (
+            <Link key={post.id} to={`/forum/${post.id}`} className={`post post-link ${i % 2 ? 'right' : 'left'}`} style={{ background: POST_COLORS[i % 3] }}>
+              <p><b>{post.titulo}</b></p>
+              <p className="post-excerpt">{post.resumo.length > 120 ? `${post.resumo.slice(0, 120)}…` : post.resumo}</p>
+              <span className="post-by">{post.autor.nome} · {post.respostas} {post.respostas === 1 ? 'resposta' : 'respostas'}</span>
+            </Link>
           ))}
         </div>
       </section>
@@ -176,6 +177,7 @@ export default function Home() {
             ))}
           </ul>
           <div className="faq">
+            <Link to="/ajuda" className="more-link">Mais perguntas e atendimento →</Link>
             {FAQ.map(([q, a]) => (
               <details key={q}>
                 <summary>{q}</summary>

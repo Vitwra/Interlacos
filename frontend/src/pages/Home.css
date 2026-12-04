@@ -74,3 +74,8 @@
 @media (max-width: 600px) {
   .post.indent { margin-left: 0; }
 }
+.post-link { display: block; text-decoration: none; color: var(--ink); transition: transform .2s; }
+.post-link:hover { transform: translateY(-2px); color: var(--ink); }
+.post-excerpt { margin-top: 6px; font-size: 15px; }
+.post-by { display: block; margin-top: 8px; font-size: 14px; font-weight: 700; color: var(--ink-soft); }
+.more-link { font-weight: 700; align-self: flex-start; }

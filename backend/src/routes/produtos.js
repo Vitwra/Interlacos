@@ -1,3 +1,4 @@
+import { reviewsOf, reviewSummary } from '../reviews.js';
 import { Router } from 'express';
 import { CATEGORIES } from '../data/seed.js';
 import { allMakers, publicMaker } from '../makers.js';
@@ -11,6 +12,7 @@ export const toPublicProduct = (p) => ({
   tag: craftIds.includes(p.category) ? 'Feito à mão' : 'Da roça',
 });
 
+export const normalizeText = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const normalize = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 export default function produtosRouter(db) {
@@ -18,7 +20,11 @@ export default function produtosRouter(db) {
 
   // GET /api/produtoras → como cada produtora entrega e onde dá para retirar
   router.get('/produtoras', (_req, res) => {
-    res.json(allMakers(db).map(publicMaker));
+    // avaliação pública: só a média e o total (os recados ficam com a produtora)
+    res.json(allMakers(db).map((m) => {
+      const { total, media } = reviewSummary(reviewsOf(db, m.name));
+      return { ...publicMaker(m), avaliacao: { total, media } };
+    }));
   });
 
   router.get('/categorias', (_req, res) => {

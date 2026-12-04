@@ -160,3 +160,32 @@ button { font: inherit; color: inherit; }
 .place-casa, .place-outro { stroke: #6b4a2e; }
 .place-feira { stroke: var(--wine); }
 .place-entrega { stroke: #2f4a2d; }
+
+/* botões extras */
+.btn-danger { background: var(--wine); color: #fff; }
+.btn-danger:hover { filter: brightness(1.08); color: #fff; }
+.btn-sm { padding: 7px 14px; font-size: 14px; }
+
+/* estrelas e avaliação */
+.stars { color: #d99a1e; letter-spacing: 1px; }
+.stars-off { color: var(--line-soft); }
+.stars-input { border: 0; margin: 0; padding: 0; }
+.stars-input legend { font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+.stars-row { display: flex; align-items: center; gap: 2px; }
+.star { cursor: pointer; font-size: 24px; line-height: 1; color: var(--line-soft); padding: 2px; border-radius: 6px; }
+.stars-input.is-big .star { font-size: 34px; }
+.star.is-on { color: #d99a1e; }
+.star:focus-within { outline: 3px solid var(--wine); outline-offset: 1px; }
+.star-word { margin-left: 8px; }
+.review-form { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; border-radius: 18px; background: var(--surface); }
+.review-title { font-size: 17px; }
+.review-aspects { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 16px; }
+.nps { border: 0; margin: 0; padding: 0; }
+.nps legend { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+.nps-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.nps-btn { min-width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: var(--bg); font-weight: 700; cursor: pointer; }
+.nps-btn.is-on { background: var(--wine); color: #fff; }
+.nps-btn:focus-within { outline: 3px solid var(--wine); outline-offset: 1px; }
+.nps-legend { display: flex; justify-content: space-between; max-width: 440px; margin-top: 4px; }
+.review-privacy { margin-top: 6px; font-size: 13px; padding: 8px 12px; border-radius: 12px; background: var(--butter); color: #5c4314; }
+.review-done { padding: 14px 16px; border-radius: 18px; background: #e6f0e4; }

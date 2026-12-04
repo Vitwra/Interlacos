@@ -3,7 +3,8 @@ import { HttpError } from '../errors.js';
 import { requireAuth } from '../auth.js';
 import { makerProfile } from '../makers.js';
 import { fairsOf, fairSnapshot } from '../fairs.js';
-import { toCustomerOrder as toPublicOrder } from '../orders.js';
+import { toCustomerOrder as toPublicOrder, ensureMakerStatus, cancelMakerPart } from '../orders.js';
+import { readReview } from '../reviews.js';
 import { applyCoupon } from '../coupons.js';
 
 export default function pedidosRouter(db) {
@@ -17,9 +18,47 @@ export default function pedidosRouter(db) {
     res.json(mine.map(toPublicOrder));
   });
 
-  router.get('/:codigo', (req, res) => {
+  const findMine = (req) => {
     const order = db.data.orders.find((o) => o.code === req.params.codigo && o.userId === req.user.id);
     if (!order) throw new HttpError(404, 'Pedido não encontrado.');
+    return ensureMakerStatus(order);
+  };
+
+  router.get('/:codigo', (req, res) => res.json(toPublicOrder(findMine(req))));
+
+  // POST /api/pedidos/:codigo/cancelar { produtora?, motivo? }
+  // O cliente cancela enquanto a produtora não começou o preparo (andamento "Recebido").
+  // Sem produtora: cancela o pedido todo (todas precisam estar em "Recebido").
+  router.post('/:codigo/cancelar', (req, res) => {
+    const order = findMine(req);
+    const { produtora } = req.body ?? {};
+    const motivo = typeof req.body?.motivo === 'string' ? req.body.motivo.trim().slice(0, 200) || null : null;
+    const targets = produtora
+      ? [produtora]
+      : Object.keys(order.makerStatus).filter((m) => order.makerStatus[m] > 0);
+    if (targets.length === 0) throw new HttpError(409, 'Este pedido já foi cancelado.');
+    for (const m of targets) {
+      const st = order.makerStatus[m];
+      if (st === undefined) throw new HttpError(400, `${m} não está neste pedido.`);
+      if (st === 0) throw new HttpError(409, `A parte de ${m} já foi cancelada.`);
+      if (st > 1) throw new HttpError(409, `${m} já começou a preparar. Para cancelar, fale com ela pela página de Ajuda.`);
+    }
+    targets.forEach((m) => cancelMakerPart(db, order, m, { por: 'cliente', motivo }));
+    db.save();
+    res.json(toPublicOrder(order));
+  });
+
+  // PUT /api/pedidos/:codigo/avaliacao { produtora, nota, aspectos, recomenda, conselho? }
+  // Só depois que a parte da produtora foi entregue. Pode ser editada depois.
+  router.put('/:codigo/avaliacao', (req, res) => {
+    const order = findMine(req);
+    const maker = req.body?.produtora;
+    if (order.makerStatus[maker] === undefined) throw new HttpError(400, 'Essa produtora não está neste pedido.');
+    if (order.makerStatus[maker] !== 4) throw new HttpError(409, 'Você poderá avaliar quando receber os itens.');
+    order.reviews ??= {};
+    const now = new Date().toISOString();
+    order.reviews[maker] = { ...readReview(req.body), em: order.reviews[maker]?.em ?? now, editadaEm: order.reviews[maker] ? now : null };
+    db.save();
     res.json(toPublicOrder(order));
   });
 

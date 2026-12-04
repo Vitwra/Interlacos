@@ -35,7 +35,15 @@ export default function ProductCard({ product, highlighted = false, onHighlight 
 
       <h3 className="product-name">{product.name}</h3>
       <p className="product-desc">{product.desc}</p>
-      <p className="product-maker">por {product.maker}</p>
+      <p className="product-maker">
+        por {product.maker}
+        {maker?.avaliacao?.total > 0 && (
+          <span className="maker-rating" title={`${maker.avaliacao.total} ${maker.avaliacao.total === 1 ? 'avaliação' : 'avaliações'}`}>
+            {' '}· <span aria-hidden="true">★</span> {maker.avaliacao.media.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}
+            <span className="sr-only"> de 5, {maker.avaliacao.total} {maker.avaliacao.total === 1 ? 'avaliação' : 'avaliações'}</span>
+          </span>
+        )}
+      </p>
       {maker && (
         <p className={`delivery-tag${maker.fazEntrega ? ' is-on' : ''}`}>
           {maker.fazEntrega

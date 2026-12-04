@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import MakerProducts from '../components/MakerProducts';
 import MakerSettings from '../components/MakerSettings';
+import MakerReviews from '../components/MakerReviews';
+import { TicketsPanel } from '../components/Tickets';
+import { Stars } from '../components/ReviewForm';
 import { fairLabel, fairWhen, pickupLabel } from '../data/pickup';
 import { Logo } from '../components/Header';
 import Doodle from '../components/Doodle';
@@ -15,6 +18,7 @@ import './Perfil.css';
 import './Produtora.css';
 
 const STATUS = {
+  0: { label: 'Cancelado', chip: 'var(--line-soft)', color: 'pink', pct: 0 },
   1: { label: 'Recebido', chip: 'var(--pink)', color: 'pink', pct: 6 },
   2: { label: 'Em preparo', chip: 'var(--butter)', color: 'butter', pct: 38 },
   3: { label: 'A caminho', chip: 'var(--sky)', color: 'lilac', pct: 63 },
@@ -25,9 +29,10 @@ const NEXT_ACTION = { 1: 'Começar o preparo', 2: 'Saiu para entrega', 3: 'Marca
 const NEXT_ACTION_PICKUP = { 1: 'Começar o preparo', 2: 'Pronto para retirada', 3: 'Retirado pelo cliente' };
 
 const FILTERS = [
-  { id: 'abertos', label: 'Em aberto', test: (o) => o.status < 4 },
-  { id: 'receber', label: 'A receber', test: (o) => !o.pago },
+  { id: 'abertos', label: 'Em aberto', test: (o) => o.status >= 1 && o.status < 4 },
+  { id: 'receber', label: 'A receber', test: (o) => !o.pago && o.status > 0 },
   { id: 'entregues', label: 'Entregues', test: (o) => o.status === 4 },
+  { id: 'cancelados', label: 'Cancelados', test: (o) => o.status === 0 },
   { id: 'todos', label: 'Todos', test: () => true },
 ];
 
@@ -38,6 +43,8 @@ const dateTime = (iso) =>
 
 function OrderCard({ order, onChange }) {
   const [state, setState] = useState({ busy: false, error: '' });
+  const [canceling, setCanceling] = useState(false);
+  const [motivo, setMotivo] = useState('');
   const s = STATUS[order.status];
   const rec = order.recebimento ?? { tipo: 'retirada' };
   const actions = rec.tipo === 'entrega' ? NEXT_ACTION : NEXT_ACTION_PICKUP;
@@ -86,7 +93,17 @@ function OrderCard({ order, onChange }) {
         <p className="small muted">Este pedido também tem itens de {order.otherMakers.join(', ')}.</p>
       )}
 
-      <div className={`maker-payment${order.pago ? ' is-paid' : ''}`}>
+      {order.cancelado && (
+        <div className="canceled-box" role="note">
+          <b>{order.cancelado.por === 'cliente' ? 'Cancelado pelo cliente' : order.cancelado.tipo === 'recusado' ? 'Você recusou' : 'Você cancelou'}</b>
+          {order.cancelado.motivo ? ` · “${order.cancelado.motivo}”` : ''} · estoque devolvido
+        </div>
+      )}
+      {order.avaliacao && (
+        <p className="small order-review">Avaliação do cliente: <Stars value={order.avaliacao.nota} /> · recomendaria {order.avaliacao.recomenda}/10 · veja o recado na aba Avaliações</p>
+      )}
+
+      {!order.cancelado && <div className={`maker-payment${order.pago ? ' is-paid' : ''}`}>
         <div>
           <p>
             {order.pago ? 'Recebido' : 'A receber'}: <b>{formatBRL(order.aReceber)}</b>
@@ -105,21 +122,39 @@ function OrderCard({ order, onChange }) {
         ) : (
           <button type="button" className="btn btn-soft" disabled={state.busy} onClick={() => send({ pago: true })}>Recebi o pagamento</button>
         )}
-      </div>
+      </div>}
 
-      <YarnProgress value={s.pct} color={s.color} />
-      <div className="order-steps"><span>Recebido</span><span>Em preparo</span><span>A caminho</span><span>Entregue</span></div>
+      {order.status > 0 && <>
+        <YarnProgress value={s.pct} color={s.color} />
+        <div className="order-steps"><span>Recebido</span><span>Em preparo</span><span>A caminho</span><span>Entregue</span></div>
+      </>}
+
+      {canceling && !order.cancelado && (
+        <form className="cancel-box" onSubmit={(e) => { e.preventDefault(); send({ cancelar: true, motivo }); }}>
+          <label htmlFor={`mk-mot-${order.code}`}>Por que você vai {order.status === 1 ? 'recusar' : 'cancelar'}? O cliente vai ver.</label>
+          <input id={`mk-mot-${order.code}`} className="input" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: acabou o leite desta semana" />
+          <div className="data-actions">
+            <button type="submit" className="btn btn-danger" disabled={state.busy || motivo.trim().length < 3}>{order.status === 1 ? 'Recusar pedido' : 'Cancelar pedido'}</button>
+            <button type="button" className="btn btn-ghost" onClick={() => setCanceling(false)}>Voltar</button>
+          </div>
+        </form>
+      )}
 
       <div className="order-foot">
         <span className="chip" style={{ background: s.chip, color: 'var(--ink)' }}>{s.label}</span>
         {order.pago && <span className="chip paid-chip">Pago</span>}
         {state.error && <span className="form-error" role="alert">{state.error}</span>}
-        {order.status > 1 && (
+        {order.status >= 1 && order.status < 4 && !canceling && (
+          <button type="button" className="link-btn danger" disabled={state.busy} onClick={() => setCanceling(true)}>
+            {order.status === 1 ? 'Recusar' : 'Cancelar'}
+          </button>
+        )}
+        {order.status > 1 && !canceling && (
           <button type="button" className="link-btn" disabled={state.busy} onClick={() => send({ status: order.status - 1 })}>
             Voltar etapa
           </button>
         )}
-        {order.status < 4 && (
+        {order.status >= 1 && order.status < 4 && !canceling && (
           <button type="button" className="btn btn-primary" disabled={state.busy} onClick={() => send({ status: order.status + 1 })}>
             {state.busy ? 'Salvando…' : actions[order.status]}
           </button>
@@ -134,7 +169,7 @@ export default function Produtora() {
   const [data, setData] = useState({ status: 'loading', orders: [], error: '' });
   const [filter, setFilter] = useState('abertos');
   const [params, setParams] = useSearchParams();
-  const tab = ['produtos', 'entrega'].includes(params.get('aba')) ? params.get('aba') : 'pedidos';
+  const tab = ['produtos', 'entrega', 'avaliacoes', 'atendimento'].includes(params.get('aba')) ? params.get('aba') : 'pedidos';
 
   const load = useCallback(() => {
     setData((d) => ({ ...d, status: 'loading' }));
@@ -154,8 +189,8 @@ export default function Produtora() {
 
   const { test } = FILTERS.find((f) => f.id === filter);
   const shown = data.orders.filter(test);
-  const open = data.orders.filter((o) => o.status < 4);
-  const toReceive = data.orders.filter((o) => !o.pago).reduce((sum, o) => sum + o.aReceber, 0);
+  const open = data.orders.filter((o) => o.status >= 1 && o.status < 4);
+  const toReceive = data.orders.filter((o) => !o.pago && o.status > 0).reduce((sum, o) => sum + o.aReceber, 0);
 
   return (
     <>
@@ -185,7 +220,7 @@ export default function Produtora() {
         </section>
 
         <div className="maker-tabs" role="tablist" aria-label="Área da produtora">
-          {[['pedidos', 'Pedidos'], ['produtos', 'Meus produtos'], ['entrega', 'Entrega e retirada']].map(([id, label]) => (
+          {[['pedidos', 'Pedidos'], ['produtos', 'Meus produtos'], ['entrega', 'Entrega e retirada'], ['avaliacoes', 'Avaliações'], ['atendimento', 'Atendimento']].map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -199,7 +234,14 @@ export default function Produtora() {
           ))}
         </div>
 
-        {tab === 'entrega' ? <MakerSettings /> : tab === 'produtos' ? <MakerProducts /> : (<>
+        {tab === 'avaliacoes' ? <MakerReviews />
+          : tab === 'atendimento' ? (
+            <div className="maker-list">
+              <p className="muted">Reclamações e dúvidas de clientes sobre pedidos seus aparecem aqui. Responda pela conversa: o cliente e a equipe acompanham. Você também pode abrir um chamado para a equipe.</p>
+              <TicketsPanel orders={data.orders} empty="Nenhum chamado sobre seus pedidos." />
+            </div>
+          )
+          : tab === 'entrega' ? <MakerSettings /> : tab === 'produtos' ? <MakerProducts /> : (<>
         <div className="maker-filters" role="tablist" aria-label="Filtrar pedidos">
           {FILTERS.map((f) => (
             <button

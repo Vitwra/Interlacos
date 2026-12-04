@@ -7,7 +7,8 @@ import { toPublicProduct } from './produtos.js';
 import { MAX_PHOTO_BYTES, PHOTO_TYPES, sniffImage } from '../uploads.js';
 import { HttpError } from '../errors.js';
 import { requireAuth, requireMaker } from '../auth.js';
-import { STATUS, ensureMakerStatus, makerShares, paymentsOf } from '../orders.js';
+import { STATUS, isStep, ensureMakerStatus, makerShares, paymentsOf, cancelMakerPart } from '../orders.js';
+import { reviewsOf, reviewSummary } from '../reviews.js';
 import { makerProfile, publicMaker, readProfile } from '../makers.js';
 
 /** O pedido como a produtora vê: só os itens dela e o contato de quem comprou. */
@@ -36,6 +37,8 @@ function toMakerOrder(db, order, maker) {
     statusLabel: STATUS[status],
     otherMakers: Object.keys(order.makerStatus).filter((m) => m !== maker),
     customer: customer ? { name: customer.name, email: customer.email, phone: customer.phone } : null,
+    cancelado: order.makerCanceled?.[maker] ?? null,
+    avaliacao: order.reviews?.[maker] ?? null,
   };
 }
 
@@ -100,14 +103,29 @@ export default function produtoraRouter(db) {
   });
 
   // PATCH /api/produtora/pedidos/:codigo { status?: 1..4, pago?: true | false }
+  //   ou { cancelar: true, motivo } → recusa (se ainda "Recebido") ou cancela; devolve o estoque
   // O código tem "#": no navegador use encodeURIComponent('#1001').
   router.patch('/pedidos/:codigo', (req, res) => {
     const order = db.data.orders.find((o) => o.code === req.params.codigo && o.items.some((i) => i.maker === req.maker));
     if (!order) throw new HttpError(404, 'Pedido não encontrado.');
 
+    ensureMakerStatus(order);
+    const current = order.makerStatus[req.maker];
+    if (current === 0) throw new HttpError(409, 'Esta parte do pedido foi cancelada.');
+
+    if (req.body?.cancelar === true) {
+      const motivo = typeof req.body.motivo === 'string' ? req.body.motivo.trim() : '';
+      if (motivo.length < 3 || motivo.length > 200) throw new HttpError(400, 'Explique o motivo para o cliente (de 3 a 200 letras).');
+      if (current === 4) throw new HttpError(409, 'Pedido já entregue não pode ser cancelado.');
+      if (order.makerPaid?.[req.maker]?.pago) throw new HttpError(409, 'Você marcou que recebeu o pagamento. Devolva ao cliente e desfaça antes de cancelar.');
+      cancelMakerPart(db, order, req.maker, { por: 'produtora', motivo });
+      db.save();
+      return res.json(toMakerOrder(db, order, req.maker));
+    }
+
     const { status, pago } = req.body ?? {};
     if (status === undefined && pago === undefined) throw new HttpError(400, 'Nada para mudar.');
-    if (status !== undefined && !STATUS[status]) throw new HttpError(400, 'Andamento inválido.');
+    if (status !== undefined && !isStep(status)) throw new HttpError(400, 'Andamento inválido.');
     if (pago !== undefined && typeof pago !== 'boolean') throw new HttpError(400, 'Pagamento inválido.');
 
     ensureMakerStatus(order);
@@ -119,6 +137,16 @@ export default function produtoraRouter(db) {
     ensureMakerStatus(order); // recalcula o geral
     db.save();
     res.json(toMakerOrder(db, order, req.maker));
+  });
+
+  // GET /api/produtora/avaliacoes → resumo (médias e recomendação) e recados dos clientes
+  router.get('/avaliacoes', (req, res) => {
+    const list = reviewsOf(db, req.maker);
+    const firstName = (id) => db.data.users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'Cliente';
+    res.json({
+      resumo: reviewSummary(list),
+      avaliacoes: list.map(({ userId, ...r }) => ({ ...r, cliente: firstName(userId) })),
+    });
   });
 
   // ---------- entrega e retirada ----------

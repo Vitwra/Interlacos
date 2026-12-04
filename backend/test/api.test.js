@@ -54,16 +54,16 @@ test('lista e filtra produtos', async () => {
 });
 
 test('cadastro, login, perfil e pedido', async () => {
-  const cad = await call('/auth/cadastro', { method: 'POST', body: { nome: 'Ana', email: 'Ana@Teste.com', senha: '123456' } });
+  const cad = await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Ana', email: 'Ana@Teste.com', senha: '12345678' } });
   assert.equal(cad.status, 201);
   assert.equal(cad.body.usuario.email, 'ana@teste.com');
   assert.equal(cad.body.usuario.passwordHash, undefined);
 
-  const dup = await call('/auth/cadastro', { method: 'POST', body: { nome: 'Ana', email: 'ana@teste.com', senha: '123456' } });
+  const dup = await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Ana', email: 'ana@teste.com', senha: '12345678' } });
   assert.equal(dup.status, 409);
 
   assert.equal((await call('/auth/login', { method: 'POST', body: { email: 'ana@teste.com', senha: 'errada' } })).status, 401);
-  const login = await call('/auth/login', { method: 'POST', body: { email: 'ana@teste.com', senha: '123456' } });
+  const login = await call('/auth/login', { method: 'POST', body: { email: 'ana@teste.com', senha: '12345678' } });
   assert.equal(login.status, 200);
   const { token } = login.body;
 
@@ -102,7 +102,7 @@ test('cadastro, login, perfil e pedido', async () => {
 });
 
 test('valida o pedido', async () => {
-  const { body: { token } } = await call('/auth/cadastro', { method: 'POST', body: { nome: 'Bia', email: 'bia@teste.com', senha: '123456' } });
+  const { body: { token } } = await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Bia', email: 'bia@teste.com', senha: '12345678' } });
   assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [], recebimento: ENTREGA } })).status, 400);
   assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 1 }], recebimento: { 'Ateliê Interlaços': { tipo: 'drone' } } } })).status, 400);
   assert.equal((await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'b1', qtd: 0 }], recebimento: RETIRADA } })).status, 400);
@@ -110,7 +110,7 @@ test('valida o pedido', async () => {
 });
 
 test('favoritos e endereços', async () => {
-  const { body: { token } } = await call('/auth/cadastro', { method: 'POST', body: { nome: 'Caio', email: 'caio@teste.com', senha: '123456' } });
+  const { body: { token } } = await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Caio', email: 'caio@teste.com', senha: '12345678' } });
   assert.deepEqual((await call('/favoritos/l1', { method: 'PUT', token })).body, ['l1']);
   assert.deepEqual((await call('/favoritos/l1', { method: 'PUT', token })).body, ['l1']); // não duplica
   assert.equal((await call('/favoritos/zz', { method: 'PUT', token })).status, 404);
@@ -129,8 +129,8 @@ test('favoritos e endereços', async () => {
 });
 
 test('área da produtora', async () => {
-  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Duda', email: 'duda@teste.com', senha: '123456' } })).body.token;
-  const prod = await call('/auth/cadastro', { method: 'POST', body: { nome: 'Rosa', email: 'BoaVista@teste.com', senha: '123456' } });
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Duda', email: 'duda@teste.com', senha: '12345678' } })).body.token;
+  const prod = await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Rosa', email: 'BoaVista@teste.com', senha: '12345678' } });
   assert.equal(prod.body.usuario.role, 'produtora');
   assert.equal(prod.body.usuario.maker, 'Sítio Boa Vista');
   const produtora = prod.body.token;
@@ -166,9 +166,9 @@ test('área da produtora', async () => {
 });
 
 test('produtora cadastra e edita produtos', async () => {
-  const produtora = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Rosa', email: 'boavista@teste.com', senha: '123456' } })).body.token
-    ?? (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
-  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Edu', email: 'edu@teste.com', senha: '123456' } })).body.token;
+  const produtora = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Rosa', email: 'boavista@teste.com', senha: '12345678' } })).body.token
+    ?? (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '12345678' } })).body.token;
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Edu', email: 'edu@teste.com', senha: '12345678' } })).body.token;
 
   const meus = (await call('/produtora/produtos', { token: produtora })).body;
   assert.deepEqual(meus.map((p) => p.id).sort(), ['l1', 'l2']);
@@ -206,7 +206,7 @@ test('produtora cadastra e edita produtos', async () => {
 });
 
 test('foto do produto', async () => {
-  const token = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
+  const token = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '12345678' } })).body.token;
   // PNG de 1x1 pixel
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   const send = (path, body, type, method = 'PUT') => fetch(base + path, {
@@ -240,10 +240,10 @@ test('foto do produto', async () => {
 });
 
 test('administração: produtoras e cupons', async () => {
-  const adm = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Adm', email: 'adm@teste.com', senha: '123456' } })).body;
+  const adm = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Adm', email: 'adm@teste.com', senha: '12345678' } })).body;
   assert.equal(adm.usuario.admin, true);
   const token = adm.token;
-  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Gil', email: 'gil@teste.com', senha: '123456' } })).body.token;
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Gil', email: 'gil@teste.com', senha: '12345678' } })).body.token;
   assert.equal((await call('/admin/cupons', { token: cliente })).status, 403);
 
   // produtora cadastrada pelo site
@@ -252,7 +252,7 @@ test('administração: produtoras e cupons', async () => {
   assert.ok(lista.nomes.includes('Horta do Zé'));
   assert.equal((await call('/admin/produtoras', { method: 'POST', token, body: { email: 'boavista@teste.com', maker: 'Outra' } })).status, 409);
   assert.equal((await call('/admin/produtoras', { method: 'POST', token, body: { email: 'Horta@Teste.com', maker: 'Horta do Zé' } })).status, 201);
-  const horta = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Zé', email: 'horta@teste.com', senha: '123456' } })).body;
+  const horta = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Zé', email: 'horta@teste.com', senha: '12345678' } })).body;
   assert.equal(horta.usuario.role, 'produtora');
   assert.equal((await call('/produtora/produtos', { token: horta.token })).body.length, 2);
   assert.equal((await call(`/admin/produtoras/${encodeURIComponent('boavista@teste.com')}`, { method: 'DELETE', token })).status, 409);
@@ -292,10 +292,10 @@ test('administração: produtoras e cupons', async () => {
 });
 
 test('pagamento registrado pela produtora, com desconto dividido', async () => {
-  const adm = (await call('/auth/login', { method: 'POST', body: { email: 'adm@teste.com', senha: '123456' } })).body.token;
+  const adm = (await call('/auth/login', { method: 'POST', body: { email: 'adm@teste.com', senha: '12345678' } })).body.token;
   await call('/admin/cupons', { method: 'POST', token: adm, body: { codigo: 'DEZREAIS', tipo: 'valor', valor: 10 } });
-  const produtora = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
-  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Iara', email: 'iara@teste.com', senha: '123456' } })).body.token;
+  const produtora = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '12345678' } })).body.token;
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Iara', email: 'iara@teste.com', senha: '12345678' } })).body.token;
 
   // queijo 38 (Boa Vista) + morangos 12 (Horta) = 50; R$ 10 de desconto → 7,60 e 2,40
   const { body: pedido } = await call('/pedidos', {
@@ -303,8 +303,8 @@ test('pagamento registrado pela produtora, com desconto dividido', async () => {
     body: { itens: [{ id: 'l1', qtd: 1 }, { id: 'h1', qtd: 1 }], recebimento: RETIRADA, cupom: 'DEZREAIS' },
   });
   assert.equal(pedido.total, 40);
-  assert.deepEqual(pedido.porProdutora['Sítio Boa Vista'], { itens: 38, desconto: 7.6, entrega: 0, valor: 30.4, pago: false, em: null });
-  assert.deepEqual(pedido.porProdutora['Horta do Zé'], { itens: 12, desconto: 2.4, entrega: 0, valor: 9.6, pago: false, em: null });
+  assert.deepEqual(pedido.porProdutora['Sítio Boa Vista'], { itens: 38, desconto: 7.6, entrega: 0, valor: 30.4, pago: false, em: null, cancelado: null, avaliacao: null });
+  assert.deepEqual(pedido.porProdutora['Horta do Zé'], { itens: 12, desconto: 2.4, entrega: 0, valor: 9.6, pago: false, em: null, cancelado: null, avaliacao: null });
   assert.equal(pedido.pago, false);
 
   const code = encodeURIComponent(pedido.code);
@@ -340,7 +340,7 @@ test('divisão do desconto fecha nos centavos', async () => {
 });
 
 test('entrega pela produtora ou retirada em locais', async () => {
-  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Jade', email: 'jade@teste.com', senha: '123456' } })).body.token;
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Jade', email: 'jade@teste.com', senha: '12345678' } })).body.token;
   const [end] = (await call('/enderecos', { method: 'POST', token: cliente, body: { rua: 'Rua C, 3', bairro: 'Centro', cidade: 'João Monlevade', uf: 'MG', cep: '35930-000' } })).body;
 
   const produtoras = (await call('/produtoras')).body;
@@ -364,7 +364,7 @@ test('entrega pela produtora ou retirada em locais', async () => {
   assert.equal(pedido.shipping, 8);
   assert.equal(pedido.total, 22 + 35 + 8);
   assert.equal(pedido.fulfillment['Horta do Zé'].ponto.nome, 'Na horta');
-  assert.deepEqual(pedido.porProdutora['Sítio Boa Vista'], { itens: 22, desconto: 0, entrega: 8, valor: 30, pago: false, em: null });
+  assert.deepEqual(pedido.porProdutora['Sítio Boa Vista'], { itens: 22, desconto: 0, entrega: 8, valor: 30, pago: false, em: null, cancelado: null, avaliacao: null });
   assert.equal(pedido.porProdutora['Horta do Zé'].valor, 35);
 
   // só retirada: não pede endereço
@@ -373,7 +373,7 @@ test('entrega pela produtora ou retirada em locais', async () => {
   assert.equal(soRetirada.body.address, null);
 
   // a produtora vê como entregar e quanto cobrar (com a taxa)
-  const produtora = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
+  const produtora = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '12345678' } })).body.token;
   const visto = (await call('/produtora/pedidos', { token: produtora })).body.find((o) => o.code === pedido.code);
   assert.equal(visto.recebimento.tipo, 'entrega');
   assert.equal(visto.address.rua, 'Rua C, 3');
@@ -382,7 +382,7 @@ test('entrega pela produtora ou retirada em locais', async () => {
 });
 
 test('produtora configura entrega e locais; administração cadastra com entrega', async () => {
-  const produtora = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
+  const produtora = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '12345678' } })).body.token;
   const atual = (await call('/produtora/perfil', { token: produtora })).body;
   assert.equal(atual.taxaEntrega, 8);
 
@@ -404,7 +404,7 @@ test('produtora configura entrega e locais; administração cadastra com entrega
   assert.equal((await put({ ...novo.body, fazEntrega: false, pontos: [] })).status, 200);
   await put(novo.body); // volta (com entrega)
 
-  const adm = (await call('/auth/login', { method: 'POST', body: { email: 'adm@teste.com', senha: '123456' } })).body.token;
+  const adm = (await call('/auth/login', { method: 'POST', body: { email: 'adm@teste.com', senha: '12345678' } })).body.token;
   assert.equal((await call('/admin/produtoras', { method: 'POST', token: adm, body: { email: 'kika@teste.com', maker: 'Doces da Kika', fazEntrega: true, taxaEntrega: -1 } })).status, 400);
   const criada = await call('/admin/produtoras', { method: 'POST', token: adm, body: { email: 'kika@teste.com', maker: 'Doces da Kika', fazEntrega: true, taxaEntrega: 6, areaEntrega: 'Centro' } });
   assert.equal(criada.status, 201);
@@ -421,9 +421,9 @@ test('agenda de feiras', async () => {
   const produtor = feiras.find((f) => f.nome === 'Feira do Produtor');
   assert.ok(produtor.produtoras.includes('Horta do Zé'));
 
-  const adm = (await call('/auth/login', { method: 'POST', body: { email: 'adm@teste.com', senha: '123456' } })).body.token;
-  const boavista = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '123456' } })).body.token;
-  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Lia', email: 'lia@teste.com', senha: '123456' } })).body.token;
+  const adm = (await call('/auth/login', { method: 'POST', body: { email: 'adm@teste.com', senha: '12345678' } })).body.token;
+  const boavista = (await call('/auth/login', { method: 'POST', body: { email: 'boavista@teste.com', senha: '12345678' } })).body.token;
+  const cliente = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Lia', email: 'lia@teste.com', senha: '12345678' } })).body.token;
 
   const amanha = new Date(); amanha.setDate(amanha.getDate() + 1);
   const data = amanha.toLocaleDateString('sv-SE');
@@ -440,7 +440,7 @@ test('agenda de feiras', async () => {
   const id = criada.body.id;
 
   // outra produtora não edita a feira dela; a administração edita
-  const horta = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Zé', email: 'horta2@teste.com', senha: '123456' } })).body.token;
+  const horta = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Zé', email: 'horta2@teste.com', senha: '12345678' } })).body.token;
   await call('/admin/produtoras', { method: 'POST', token: adm, body: { email: 'horta2@teste.com', maker: 'Horta do Zé' } });
   assert.equal((await call(`/feiras/${id}`, { method: 'PUT', token: horta, body: { ...base, nome: 'Outra' } })).status, 403);
   assert.equal((await call(`/feiras/${id}`, { method: 'PUT', token: adm, body: { ...base, nome: 'Feira da Lua Cheia' } })).body.nome, 'Feira da Lua Cheia');
@@ -465,9 +465,193 @@ test('agenda de feiras', async () => {
 
   // sem entrega, sem local fixo e sem feira: não pode
   await call('/admin/produtoras', { method: 'POST', token: adm, body: { email: 'novata@teste.com', maker: 'Novata' } });
-  const novata = (await call('/auth/cadastro', { method: 'POST', body: { nome: 'Nô', email: 'novata@teste.com', senha: '123456' } })).body.token;
+  const novata = (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Nô', email: 'novata@teste.com', senha: '12345678' } })).body.token;
   assert.equal((await call('/produtora/perfil', { method: 'PUT', token: novata, body: { nota: '', fazEntrega: false, pontos: [] } })).status, 400);
 
   assert.equal((await call(`/feiras/${id}`, { method: 'DELETE', token: boavista })).status, 204);
   assert.equal(ok.body.fulfillment['Horta do Zé'].feira.id, id); // o pedido guardou a cópia
+});
+
+// ---------- cancelamento, avaliação, atendimento, fórum e conta ----------
+
+const login = async (email) => (await call('/auth/login', { method: 'POST', body: { email, senha: '12345678' } })).body.token;
+const novaConta = async (nome, email) => (await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome, email, senha: '12345678' } })).body.token;
+const enc = encodeURIComponent;
+// recebimento pelo estado atual (testes anteriores mudam os locais da Boa Vista)
+const RECEBER = async () => {
+  const [makers, feiras] = await Promise.all([call('/produtoras'), call('/feiras')]);
+  return Object.fromEntries(makers.body.map((m) => {
+    if (m.pontos[0]) return [m.name, { tipo: 'retirada', pontoId: m.pontos[0].id }];
+    const f = feiras.body.find((x) => x.produtoras.includes(m.name));
+    return [m.name, f ? { tipo: 'feira', feiraId: f.id } : { tipo: 'entrega' }];
+  }));
+};
+
+test('cadastro exige aceite e senha de 8; login limita tentativas', async () => {
+  const semAceite = await call('/auth/cadastro', { method: 'POST', body: { nome: 'Zé', email: 'ze@teste.com', senha: '12345678' } });
+  assert.equal(semAceite.status, 400);
+  const curta = await call('/auth/cadastro', { method: 'POST', body: { aceite: true, nome: 'Zé', email: 'ze@teste.com', senha: '1234567' } });
+  assert.equal(curta.status, 400);
+  await novaConta('Zé', 'ze@teste.com');
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal((await call('/auth/login', { method: 'POST', body: { email: 'ze@teste.com', senha: 'errada' } })).status, 401);
+  }
+  // 6ª tentativa bloqueada, mesmo com a senha certa
+  assert.equal((await call('/auth/login', { method: 'POST', body: { email: 'ze@teste.com', senha: '12345678' } })).status, 429);
+});
+
+test('cliente cancela antes do preparo; produtora recusa com motivo; estoque volta', async () => {
+  const cliente = await novaConta('Rui', 'rui@teste.com');
+  const boavista = await login('boavista@teste.com');
+  const estoque = async (id) => (await call(`/produtos/${id}`)).body.stock;
+  const antes = await estoque('h2');
+
+  const pedir = async () => call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'h2', qtd: 1 }, { id: 'l2', qtd: 1 }], recebimento: await RECEBER() } });
+  const p1 = (await pedir()).body;
+  assert.equal(await estoque('h2'), antes - 1);
+
+  // cancela só a parte de uma produtora
+  const makerH2 = p1.items.find((i) => i.id === 'h2').maker;
+  const parcial = await call(`/pedidos/${enc(p1.code)}/cancelar`, { method: 'POST', token: cliente, body: { produtora: makerH2, motivo: 'Comprei errado' } });
+  assert.equal(parcial.status, 200);
+  assert.equal(parcial.body.porProdutora[makerH2].cancelado.por, 'cliente');
+  assert.equal(await estoque('h2'), antes);
+  assert.ok(parcial.body.status >= 1); // a outra parte segue
+  assert.equal(parcial.body.aPagar, parcial.body.porProdutora[p1.items.find((i) => i.id === 'l2').maker].valor);
+
+  // produtora já começou: cliente não cancela
+  const p2 = (await pedir()).body;
+  const makerH4 = p2.items.find((i) => i.id === 'l2').maker;
+  const tokenH4 = makerH4 === 'Sítio Boa Vista' ? boavista : null;
+  if (tokenH4) {
+    await call(`/produtora/pedidos/${enc(p2.code)}`, { method: 'PATCH', token: tokenH4, body: { status: 2 } });
+    assert.equal((await call(`/pedidos/${enc(p2.code)}/cancelar`, { method: 'POST', token: cliente, body: { produtora: makerH4 } })).status, 409);
+  }
+
+  // produtora recusa: precisa de motivo; pagamento marcado bloqueia
+  const p3 = (await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'l2', qtd: 1 }], recebimento: await RECEBER() } })).body;
+  const url = `/produtora/pedidos/${enc(p3.code)}`;
+  const mk = p3.items[0].maker;
+  assert.equal(mk, 'Sítio Boa Vista');
+  assert.equal((await call(url, { method: 'PATCH', token: boavista, body: { cancelar: true } })).status, 400);
+  await call(url, { method: 'PATCH', token: boavista, body: { pago: true } });
+  assert.equal((await call(url, { method: 'PATCH', token: boavista, body: { cancelar: true, motivo: 'Acabou o leite' } })).status, 409);
+  await call(url, { method: 'PATCH', token: boavista, body: { pago: false } });
+  const recusado = await call(url, { method: 'PATCH', token: boavista, body: { cancelar: true, motivo: 'Acabou o leite' } });
+  assert.equal(recusado.body.cancelado.tipo, 'recusado');
+  assert.equal(recusado.body.status, 0);
+  assert.equal((await call(url, { method: 'PATCH', token: boavista, body: { status: 2 } })).status, 409);
+  const visto = (await call(`/pedidos/${enc(p3.code)}`, { token: cliente })).body;
+  assert.equal(visto.status, 0);
+  assert.equal(visto.porProdutora[mk].cancelado.motivo, 'Acabou o leite');
+});
+
+test('avaliação depois da entrega: recado só para a produtora, média pública', async () => {
+  const cliente = await novaConta('Lia Souza', 'lia2@teste.com');
+  const boavista = await login('boavista@teste.com');
+  const p = (await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'l2', qtd: 1 }], recebimento: await RECEBER() } })).body;
+  const nota = { produtora: 'Sítio Boa Vista', nota: 5, aspectos: { produto: 5, descricao: 4, atendimento: 5, recebimento: 4 }, recomenda: 10, conselho: 'Mande a receita do pão de queijo junto!' };
+  const avaliar = (body) => call(`/pedidos/${enc(p.code)}/avaliacao`, { method: 'PUT', token: cliente, body });
+  assert.equal((await avaliar(nota)).status, 409); // ainda não entregue
+  await call(`/produtora/pedidos/${enc(p.code)}`, { method: 'PATCH', token: boavista, body: { status: 4 } });
+  assert.equal((await avaliar({ ...nota, recomenda: 11 })).status, 400);
+  assert.equal((await avaliar({ ...nota, aspectos: { produto: 5 } })).status, 400);
+  const ok = await avaliar(nota);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.porProdutora['Sítio Boa Vista'].avaliacao.nota, 5);
+
+  const daProdutora = (await call('/produtora/avaliacoes', { token: boavista })).body;
+  assert.equal(daProdutora.resumo.total, 1);
+  assert.equal(daProdutora.resumo.nps, 100);
+  assert.equal(daProdutora.avaliacoes[0].conselho, nota.conselho);
+  assert.equal(daProdutora.avaliacoes[0].cliente, 'Lia');
+  assert.equal(daProdutora.avaliacoes[0].userId, undefined);
+
+  const publica = (await call('/produtoras')).body.find((m) => m.name === 'Sítio Boa Vista');
+  assert.deepEqual(publica.avaliacao, { total: 1, media: 5 });
+  assert.ok(!JSON.stringify(publica).includes('pão de queijo')); // recado não é público
+});
+
+test('atendimento: chamado com pedido, produtora vê, equipe responde', async () => {
+  const cliente = await novaConta('Gilda', 'gilda@teste.com');
+  const outro = await novaConta('Téo', 'teo@teste.com');
+  const boavista = await login('boavista@teste.com');
+  const adm = await login('adm@teste.com');
+  const p = (await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: 'l2', qtd: 1 }], recebimento: await RECEBER() } })).body;
+
+  assert.equal((await call('/atendimentos', { method: 'POST', token: cliente, body: { tipo: 'xingamento', assunto: 'Oi', mensagem: 'Mensagem longa o bastante' } })).status, 400);
+  assert.equal((await call('/atendimentos', { method: 'POST', token: outro, body: { tipo: 'reclamacao', assunto: 'Pedido alheio', mensagem: 'Tentando ver o pedido dos outros', pedido: p.code } })).status, 400);
+
+  const aberto = await call('/atendimentos', { method: 'POST', token: cliente, body: { tipo: 'reclamacao', assunto: 'Queijo veio partido', mensagem: 'O queijo chegou quebrado ao meio.', pedido: p.code } });
+  assert.equal(aberto.status, 201);
+  const code = aberto.body.code;
+  assert.deepEqual(aberto.body.produtoras, ['Sítio Boa Vista']);
+
+  // produtora vê (sem o e-mail de quem abriu) e responde
+  const lista = (await call('/atendimentos', { token: boavista })).body;
+  assert.ok(lista.some((t) => t.code === code && t.relacao === 'produtora'));
+  const visto = (await call(`/atendimentos/${code}`, { token: boavista })).body;
+  assert.equal(visto.autor.email, undefined);
+  await call(`/atendimentos/${code}/mensagens`, { method: 'POST', token: boavista, body: { texto: 'Desculpe! Troco no sábado.' } });
+  // estranho não vê
+  assert.equal((await call(`/atendimentos/${code}`, { token: outro })).status, 404);
+  // produtora não muda o andamento
+  assert.equal((await call(`/atendimentos/${code}`, { method: 'PATCH', token: boavista, body: { status: 'resolvido' } })).status, 403);
+
+  // equipe vê todos, com e-mail; responder coloca em análise
+  assert.ok((await call('/atendimentos?todos=1', { token: adm })).body.some((t) => t.code === code));
+  const resp = await call(`/atendimentos/${code}/mensagens`, { method: 'POST', token: adm, body: { texto: 'Estamos acompanhando.' } });
+  assert.equal(resp.body.status, 'em_analise');
+  assert.equal(resp.body.autor.email, 'gilda@teste.com');
+  assert.deepEqual(resp.body.mensagens.map((m) => m.autor.tipo), ['cliente', 'produtora', 'equipe']);
+
+  // cliente encerra; se escrever de novo, reabre
+  assert.equal((await call(`/atendimentos/${code}`, { method: 'PATCH', token: cliente, body: { status: 'em_analise' } })).status, 403);
+  assert.equal((await call(`/atendimentos/${code}`, { method: 'PATCH', token: cliente, body: { status: 'resolvido' } })).body.status, 'resolvido');
+  assert.equal((await call(`/atendimentos/${code}/mensagens`, { method: 'POST', token: cliente, body: { texto: 'Ainda não trocaram.' } })).body.status, 'aberto');
+});
+
+test('fórum: ler é aberto, escrever pede login, remoção lógica e moderação', async () => {
+  const topicos = (await call('/forum/topicos')).body;
+  assert.ok(topicos.length >= 3);
+  assert.equal(topicos[0].podeRemover, false);
+  assert.ok((await call('/forum/topicos?q=queijo')).body.every((t) => /queijo/i.test(t.titulo + t.resumo)));
+
+  const base = { titulo: 'Onde comprar linha?', corpo: 'Alguém sabe onde vende linha de algodão?', categoria: 'duvidas' };
+  assert.equal((await call('/forum/topicos', { method: 'POST', body: base })).status, 401);
+  const autora = await novaConta('Nina Rocha', 'nina@teste.com');
+  const outro = await novaConta('Davi', 'davi@teste.com');
+  const adm = await login('adm@teste.com');
+  assert.equal((await call('/forum/topicos', { method: 'POST', token: autora, body: { ...base, categoria: 'x' } })).status, 400);
+  const t = (await call('/forum/topicos', { method: 'POST', token: autora, body: base })).body;
+  assert.equal(t.autor.nome, 'Nina R.');
+
+  const c = (await call(`/forum/topicos/${t.id}/comentarios`, { method: 'POST', token: outro, body: { corpo: 'No armarinho do centro.' } })).body;
+  assert.equal((await call(`/forum/topicos/${t.id}/comentarios/${c.id}`, { method: 'DELETE', token: autora })).status, 403);
+  assert.equal((await call(`/forum/topicos/${t.id}/comentarios/${c.id}`, { method: 'DELETE', token: adm })).status, 204);
+  const detalhe = (await call(`/forum/topicos/${t.id}`)).body;
+  assert.deepEqual(Object.keys(detalhe.comentarios[0]).sort(), ['createdAt', 'id', 'removido']); // texto some
+  assert.equal(detalhe.respostas, 0);
+
+  assert.equal((await call(`/forum/topicos/${t.id}`, { method: 'DELETE', token: autora })).status, 204);
+  assert.equal((await call(`/forum/topicos/${t.id}`)).status, 404);
+
+  // limite: 5 tópicos por hora
+  for (let i = 0; i < 4; i += 1) await call('/forum/topicos', { method: 'POST', token: outro, body: { ...base, titulo: `Tópico ${i}` } });
+  await call('/forum/topicos', { method: 'POST', token: outro, body: base });
+  assert.equal((await call('/forum/topicos', { method: 'POST', token: outro, body: base })).status, 429);
+});
+
+test('excluir a conta: pede senha, bloqueia com pedido em andamento e anonimiza', async () => {
+  const token = await novaConta('Ivo', 'ivo@teste.com');
+  const p = (await call('/pedidos', { method: 'POST', token, body: { itens: [{ id: 'l2', qtd: 1 }], recebimento: await RECEBER() } })).body;
+  assert.equal((await call('/auth/eu', { method: 'DELETE', token, body: { senha: 'errada' } })).status, 401);
+  assert.equal((await call('/auth/eu', { method: 'DELETE', token, body: { senha: '12345678' } })).status, 409);
+  await call(`/pedidos/${enc(p.code)}/cancelar`, { method: 'POST', token, body: {} });
+  assert.equal((await call('/auth/eu', { method: 'DELETE', token, body: { senha: '12345678' } })).status, 204);
+  assert.equal((await call('/auth/eu', { token })).status, 401);
+  assert.equal((await call('/auth/login', { method: 'POST', body: { email: 'ivo@teste.com', senha: '12345678' } })).status, 401);
+  const boavista = await login('boavista@teste.com');
+  const visto = (await call('/produtora/pedidos', { token: boavista })).body.find((o) => o.code === p.code);
+  assert.equal(visto.customer, null);
 });
