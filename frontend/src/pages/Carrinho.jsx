@@ -113,7 +113,7 @@ function Steps({ current = 0 }) {
 }
 
 export default function Carrinho() {
-  const { lines, count, subtotal, setQty, clear } = useCart();
+  const { lines, soldOut, count, subtotal, setQty, clear } = useCart();
   const { status: productsStatus, reload: reloadProducts, getMaker, fairsOf } = useProducts();
   const { user, token } = useAuth();
   const navigate = useNavigate();
@@ -206,6 +206,16 @@ export default function Carrinho() {
       <main className="container cart">
         <Steps current={checkout.order ? 3 : 0} />
         <h1 className="cart-title">{checkout.order ? 'Pedido feito!' : 'Seu carrinho'}</h1>
+
+        {!checkout.order && productsStatus === 'ready' && soldOut.length > 0 && (
+          <div className="card sold-out-alert" role="status">
+            <p>
+              <strong>{soldOut.length === 1 ? 'Um item esgotou' : `${soldOut.length} itens esgotaram`} no site</strong> e
+              {soldOut.length === 1 ? ' saiu' : ' saíram'} da conta: {soldOut.map((p) => p.name).join(', ')}.
+            </p>
+            <button type="button" className="link-btn" onClick={() => soldOut.forEach((p) => setQty(p.id, 0))}>Ok, tirar do carrinho</button>
+          </div>
+        )}
 
         {checkout.order ? (
           <Confirmacao order={checkout.order} />

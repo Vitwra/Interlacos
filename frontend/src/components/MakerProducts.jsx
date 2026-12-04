@@ -6,6 +6,7 @@ import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../context/ProductsContext';
 import { CATEGORIES, formatBRL } from '../data/products';
+import { fairWhen } from '../data/pickup';
 
 // Mesmas opções que o backend aceita (backend/src/data/seed.js).
 const KINDS = [
@@ -68,7 +69,7 @@ function ProductForm({ initial, onSave, onCancel }) {
     const stock = Number(form.stock);
     if (form.name.trim().length < 2) return setState({ busy: false, error: 'Dê um nome ao produto.' });
     if (!(price > 0)) return setState({ busy: false, error: 'Informe um preço maior que zero, ex.: 27,50.' });
-    if (!Number.isInteger(stock) || stock < 0) return setState({ busy: false, error: 'O estoque precisa ser um número inteiro, ex.: 10.' });
+    if (!Number.isInteger(stock) || stock < 0) return setState({ busy: false, error: 'A reserva para o site precisa ser um número inteiro, ex.: 10.' });
 
     setState({ busy: true, error: '' });
     try {
@@ -105,8 +106,11 @@ function ProductForm({ initial, onSave, onCancel }) {
           <input id="pf-price" className="input" inputMode="decimal" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder="27,50" />
         </div>
         <div className="field">
-          <label htmlFor="pf-stock">Estoque</label>
-          <input id="pf-stock" className="input" type="number" min="0" step="1" value={form.stock} onChange={(e) => set('stock', e.target.value)} />
+          <label htmlFor="pf-stock">Reservado para o site</label>
+          <input id="pf-stock" className="input" type="number" min="0" step="1" value={form.stock} onChange={(e) => set('stock', e.target.value)} aria-describedby="pf-stock-hint" />
+          <span id="pf-stock-hint" className="muted small">
+            Quantas unidades você separa para vender aqui. Com 0, aparece “Esgotado no site”. O que sobrar você pode vender na feira.
+          </span>
         </div>
         <label className="check">
           <input type="checkbox" checked={form.perishable} onChange={(e) => set('perishable', e.target.checked)} /> Perecível
@@ -178,18 +182,119 @@ function ProductForm({ initial, onSave, onCancel }) {
   );
 }
 
+const todayISO = () => new Date().toLocaleDateString('sv-SE');
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+/** "Vendi fora do site": baixa a reserva do site para ninguém comprar on-line o que já foi vendido. */
+function SaleForm({ product, fairs, onDone, onCancel }) {
+  const { token } = useAuth();
+  const todays = fairs.filter((f) => f.data === todayISO());
+  const [qtd, setQtd] = useState('1');
+  const [feiraId, setFeiraId] = useState(todays[0]?.id ?? '');
+  const [state, setState] = useState({ busy: false, error: '' });
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const n = Number(qtd);
+    if (!Number.isInteger(n) || n < 1) return setState({ busy: false, error: 'Informe quantas unidades vendeu.' });
+    if (n > product.stock) return setState({ busy: false, error: `Sobraram só ${product.stock} na reserva do site.` });
+    setState({ busy: true, error: '' });
+    try {
+      const res = await api(`/produtora/produtos/${product.id}/venda-fora`, { method: 'POST', token, body: { qtd: n, ...(feiraId ? { feiraId } : {}) } });
+      onDone(res);
+    } catch (err) {
+      setState({ busy: false, error: err.message });
+    }
+  };
+
+  return (
+    <form className="sale-form" onSubmit={submit} noValidate>
+      <div className="field">
+        <label htmlFor={`sale-qtd-${product.id}`}>Quantas vendeu?</label>
+        <input id={`sale-qtd-${product.id}`} className="input" type="number" min="1" max={product.stock} step="1" value={qtd} onChange={(e) => setQtd(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor={`sale-where-${product.id}`}>Onde?</label>
+        <select id={`sale-where-${product.id}`} className="input" value={feiraId} onChange={(e) => setFeiraId(e.target.value)}>
+          {todays.map((f) => <option key={f.id} value={f.id}>{f.nome} (hoje)</option>)}
+          <option value="">Outro lugar (encomenda, porta de casa…)</option>
+        </select>
+      </div>
+      <p className="muted small wide">
+        Sai da reserva do site: tem {plural(product.stock, 'unidade', 'unidades')} livres.
+        {product.guardadoPedidos > 0 && ` ${plural(product.guardadoPedidos, 'unidade está guardada', 'unidades estão guardadas')} para pedidos do site e não entra aqui.`}
+      </p>
+      {state.error && <p className="form-error wide" role="alert">{state.error}</p>}
+      <div className="data-actions wide">
+        <button type="submit" className="btn btn-primary btn-sm" disabled={state.busy}>{state.busy ? 'Registrando…' : 'Registrar venda'}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+/** Lista das vendas registradas fora do site, com "Desfazer" para registro errado. */
+function SalesHistory({ sales, onUndo }) {
+  const [open, setOpen] = useState(false);
+  if (sales.length === 0) return null;
+  const when = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  return (
+    <section className="card sales-history">
+      <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? '▾' : '▸'} Vendas fora do site ({sales.length})
+      </button>
+      {open && (
+        <ul>
+          {sales.map((s) => (
+            <li key={s.id}>
+              <span>{when(s.em)} · {s.qtd}× {s.produto} · {s.feira ? s.feira.nome : 'outro lugar'} · {formatBRL(s.qtd * s.preco)}</span>
+              <button type="button" className="link-btn danger" onClick={() => onUndo(s)}>Desfazer</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Próxima feira da produtora: o que sobrou da reserva do site pode ir junto. */
+function NextFair({ fair, products }) {
+  const leftovers = products.filter((p) => p.active !== false && p.stock > 0);
+  return (
+    <section className="card next-fair">
+      <h3>Próxima feira: {fair.nome}</h3>
+      <p className="muted small">{fairWhen(fair)} · {fair.endereco}</p>
+      {leftovers.length ? (
+        <>
+          <p>Ainda na reserva do site (pode levar): {leftovers.map((p) => `${p.name} (${p.stock})`).join(', ')}.</p>
+          <p className="muted small">
+            Vendeu na feira? Registre em “Vendi fora do site” logo depois, assim a loja não vende a mesma peça.
+            As unidades de pedidos já feitos ficam guardadas para os clientes.
+          </p>
+        </>
+      ) : (
+        <p className="muted small">Tudo o que você reservou para o site já foi vendido ou está guardado para pedidos.</p>
+      )}
+    </section>
+  );
+}
+
 /** Aba "Meus produtos" da área da produtora. */
 export default function MakerProducts() {
-  const { token } = useAuth();
-  const { reload: reloadCatalog } = useProducts();
+  const { token, user } = useAuth();
+  const { reload: reloadCatalog, fairsOf } = useProducts();
   const [data, setData] = useState({ status: 'loading', products: [], error: '' });
   const [editing, setEditing] = useState(null); // null · 'novo' · id
+  const [selling, setSelling] = useState(null); // id do produto com o formulário "Vendi fora do site"
+  const [sales, setSales] = useState([]);
   const [rowError, setRowError] = useState('');
+  const fairs = fairsOf(user?.maker);
 
   const load = useCallback(() => {
     api('/produtora/produtos', { token })
       .then((products) => setData({ status: 'ready', products, error: '' }))
       .catch((err) => setData({ status: 'error', products: [], error: err.message }));
+    api('/produtora/vendas', { token }).then(setSales).catch(() => setSales([]));
   }, [token]);
   useEffect(() => { load(); }, [load]);
 
@@ -217,6 +322,24 @@ export default function MakerProducts() {
     reloadCatalog(); // a loja passa a mostrar a mudança
   };
 
+  const sold = ({ venda, produto }) => {
+    put(produto);
+    setSales((list) => [venda, ...list]);
+    setSelling(null);
+    reloadCatalog();
+  };
+  const undoSale = async (sale) => {
+    setRowError('');
+    try {
+      const { produto } = await api(`/produtora/vendas/${sale.id}`, { method: 'DELETE', token });
+      if (produto) put(produto);
+      setSales((list) => list.filter((s) => s.id !== sale.id));
+      reloadCatalog();
+    } catch (err) {
+      setRowError(err.message);
+    }
+  };
+
   const toggleActive = async (p) => {
     setRowError('');
     try { await save(p.id, { active: p.active === false }); } catch (err) { setRowError(err.message); }
@@ -234,6 +357,7 @@ export default function MakerProducts() {
 
   return (
     <div className="maker-list">
+      {fairs[0] && <NextFair fair={fairs[0]} products={data.products} />}
       {editing === 'novo' ? (
         <ProductForm onSave={(f, ph) => save(null, f, ph)} onCancel={() => setEditing(null)} />
       ) : (
@@ -256,18 +380,27 @@ export default function MakerProducts() {
           <div className="maker-product-nums">
             <span className="price">{formatBRL(p.price)}</span>
             <span className={`small stock${p.stock === 0 ? ' is-out' : p.stock <= 3 ? ' is-low' : ''}`}>
-              {p.stock === 0 ? 'Esgotado' : `${p.stock} em estoque`}
+              {p.stock === 0 ? 'Esgotado no site' : `${p.stock} no site`}
             </span>
           </div>
+          <p className="stock-detail muted small">
+            {p.guardadoPedidos > 0 && <>{p.guardadoPedidos} guardado{p.guardadoPedidos > 1 ? 's' : ''} para pedidos · </>}
+            Vendidos: {p.vendidoSite ?? 0} no site, {p.vendidoFora ?? 0} fora
+          </p>
           <span className="chip" style={{ background: p.active === false ? 'var(--line-soft)' : 'var(--sage)' }}>
             {p.active === false ? 'Pausado' : 'À venda'}
           </span>
           <div className="maker-product-actions">
             <button type="button" className="link-btn" onClick={() => setEditing(p.id)}>Editar</button>
             <button type="button" className="link-btn" onClick={() => toggleActive(p)}>{p.active === false ? 'Voltar a vender' : 'Pausar'}</button>
+            {p.stock > 0 && selling !== p.id && (
+              <button type="button" className="link-btn" onClick={() => setSelling(p.id)}>Vendi fora do site</button>
+            )}
           </div>
+          {selling === p.id && <SaleForm product={p} fairs={fairs} onDone={sold} onCancel={() => setSelling(null)} />}
         </article>
       )))}
+      <SalesHistory sales={sales} onUndo={undoSale} />
     </div>
   );
 }

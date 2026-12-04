@@ -53,11 +53,14 @@ são repassadas para cá pelo proxy do Vite.
 | PATCH  | `/api/produtora/pedidos/:codigo` | produtora | `{ status?: 1..4, pago?: true \| false }` ou `{ cancelar: true, motivo }` (código com `encodeURIComponent`, ex.: `%231001`) |
 | GET    | `/api/produtora/avaliacoes` | produtora | Médias, índice de recomendação e recados dos clientes |
 | GET/PUT | `/api/produtora/perfil` | produtora | `{ nota, fazEntrega, taxaEntrega, areaEntrega, pontos: [{ id?, tipo, nome, endereco, quando }] }` |
-| GET    | `/api/produtora/produtos` | produtora | Produtos dela, inclusive pausados              |
+| GET    | `/api/produtora/produtos` | produtora | Produtos dela, inclusive pausados, com `guardadoPedidos`, `vendidoSite` e `vendidoFora` |
 | POST   | `/api/produtora/produtos` | produtora | `{ name, desc, category, price, stock, perishable?, kind?, bg?, active? }` |
 | PUT    | `/api/produtora/produtos/:id` | produtora | Troca só os campos enviados (ex.: `{ stock: 0 }`, `{ active: false }`) |
 | PUT    | `/api/produtora/produtos/:id/foto` | produtora | Corpo = o arquivo (`Content-Type: image/jpeg`, `png` ou `webp`, até 2 MB) |
 | DELETE | `/api/produtora/produtos/:id/foto` | produtora | Tira a foto (volta o desenho)                 |
+| POST   | `/api/produtora/produtos/:id/venda-fora` | produtora | `{ qtd, feiraId? }`: vendeu fora do site; baixa a reserva do site |
+| GET    | `/api/produtora/vendas` | produtora | Vendas registradas fora do site |
+| DELETE | `/api/produtora/vendas/:id` | produtora | Desfaz o registro e devolve as unidades ao site |
 | GET    | `/api/uploads/:arquivo`  |       | As fotos enviadas                                |
 | POST   | `/api/cupons/validar`    |       | `{ codigo, subtotal }` → `{ codigo, desconto, descricao }` (prévia) |
 | GET/POST | `/api/admin/produtoras` | admin | Lista / dá acesso de produtora `{ email, maker, fazEntrega?, taxaEntrega?, areaEntrega? }` |
@@ -110,6 +113,16 @@ No pedido, o cliente escolhe por produtora: entrega (paga a taxa a ela), um loca
 fixo ou uma feira. O pedido guarda uma cópia da escolha (`fulfillment`), então
 mudar os locais depois não altera pedidos antigos. Endereço só é pedido se alguma
 produtora for entregar.
+
+## Reserva do site e venda na feira
+
+`stock` é a quantidade que a produtora **reserva para vender no site**. Com 0, a loja mostra
+“Esgotado no site” (e, se ela vai a uma feira, onde procurar). Cada pedido tira as unidades da
+reserva e elas ficam guardadas para o cliente (`guardadoPedidos`); cancelar ou recusar devolve.
+O que sobrou na reserva pode ser vendido na feira: a produtora registra em
+`POST /api/produtora/produtos/:id/venda-fora` e a reserva diminui, para a loja não vender a mesma
+peça. Não dá para registrar mais do que sobrou (409), então as unidades dos pedidos ficam protegidas.
+A feira, se informada, precisa ser de hoje ou dos últimos 7 dias e ter a produtora participando.
 
 ## Pedido: cancelar e recusar
 

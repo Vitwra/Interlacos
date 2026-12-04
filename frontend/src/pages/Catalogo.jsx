@@ -24,11 +24,12 @@ export default function Catalogo() {
 
   const list = useMemo(() => {
     const q = normalize(query.trim());
-    return products.filter((p) =>
-      (category === 'todos' || p.category === category) &&
-      (!maker || p.maker === maker) &&
-      (!q || normalize(`${p.name} ${p.desc} ${p.maker}`).includes(q)),
-    );
+    return products
+      .filter((p) =>
+        (category === 'todos' || p.category === category) &&
+        (!maker || p.maker === maker) &&
+        (!q || normalize(`${p.name} ${p.desc} ${p.maker}`).includes(q)))
+      .sort((a, b) => (a.stock === 0) - (b.stock === 0)); // esgotados no fim, sem mudar a ordem dos outros
   }, [products, category, query, maker]);
 
   const pick = (id) => setParams({ ...(id === 'todos' ? {} : { categoria: id }), ...(maker ? { produtora: maker } : {}) });

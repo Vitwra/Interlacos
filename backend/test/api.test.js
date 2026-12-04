@@ -655,3 +655,53 @@ test('excluir a conta: pede senha, bloqueia com pedido em andamento e anonimiza'
   const visto = (await call('/produtora/pedidos', { token: boavista })).body.find((o) => o.code === p.code);
   assert.equal(visto.customer, null);
 });
+
+test('reserva do site: esgota, guarda os pedidos e o que sobrar vende na feira', async () => {
+  const boavista = await login('boavista@teste.com');
+  const cliente = await novaConta('Iara', 'iara.reserva@teste.com');
+  const meu = async (id) => (await call('/produtora/produtos', { token: boavista })).body.find((p) => p.id === id);
+
+  // reserva 3 unidades para o site
+  const criado = (await call('/produtora/produtos', { method: 'POST', token: boavista, body: { name: 'Doce de leite', category: 'laticinios', price: 18, stock: 3 } })).body;
+  assert.equal(criado.stock, 3);
+  assert.equal(criado.guardadoPedidos, 0);
+
+  // cliente compra 2: ficam guardadas para ele; sobra 1 no site
+  const pedido = (await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: criado.id, qtd: 2 }], recebimento: await RECEBER() } })).body;
+  let p = await meu(criado.id);
+  assert.equal(p.stock, 1);
+  assert.equal(p.guardadoPedidos, 2);
+
+  // na feira não dá para vender as unidades guardadas
+  const feira = (await call('/feiras', { method: 'POST', token: boavista, body: { nome: 'Feira de hoje', tipo: 'feira', endereco: 'Praça', data: new Date().toLocaleDateString('sv-SE'), inicio: '00:00', fim: '23:59', descricao: '' } })).body;
+  const vender = (qtd, extra = {}) => call(`/produtora/produtos/${criado.id}/venda-fora`, { method: 'POST', token: boavista, body: { qtd, ...extra } });
+  assert.equal((await vender(2, { feiraId: feira.id })).status, 409);
+  assert.equal((await vender(0)).status, 400);
+  assert.equal((await vender(1, { feiraId: 'nao-existe' })).status, 400);
+
+  // vende a que sobrou: esgota no site
+  const venda = await vender(1, { feiraId: feira.id });
+  assert.equal(venda.status, 201);
+  assert.equal(venda.body.venda.feira.nome, 'Feira de hoje');
+  assert.equal(venda.body.produto.stock, 0);
+  assert.equal(venda.body.produto.vendidoFora, 1);
+  assert.equal((await call(`/produtos/${criado.id}`)).body.stock, 0);
+  assert.equal((await call(`/produtos/${criado.id}`)).body.guardadoPedidos, undefined); // resumo é só da produtora
+  assert.equal((await vender(1)).status, 409);
+  assert.equal((await call('/pedidos', { method: 'POST', token: cliente, body: { itens: [{ id: criado.id, qtd: 1 }], recebimento: await RECEBER() } })).status, 409);
+
+  // só a produtora vê e desfaz
+  const vendas = (await call('/produtora/vendas', { token: boavista })).body;
+  assert.equal(vendas[0].id, venda.body.venda.id);
+  assert.equal((await call(`/produtora/vendas/${venda.body.venda.id}`, { method: 'DELETE', token: cliente })).status, 403);
+
+  // desfazer devolve para o site
+  const desfeita = await call(`/produtora/vendas/${venda.body.venda.id}`, { method: 'DELETE', token: boavista });
+  assert.equal(desfeita.body.produto.stock, 1);
+
+  // pedido entregue conta como vendido no site
+  await call(`/produtora/pedidos/${enc(pedido.code)}`, { method: 'PATCH', token: boavista, body: { status: 4 } });
+  p = await meu(criado.id);
+  assert.equal(p.guardadoPedidos, 0);
+  assert.equal(p.vendidoSite, 2);
+});

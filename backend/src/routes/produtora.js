@@ -9,6 +9,7 @@ import { HttpError } from '../errors.js';
 import { requireAuth, requireMaker } from '../auth.js';
 import { STATUS, isStep, ensureMakerStatus, makerShares, paymentsOf, cancelMakerPart } from '../orders.js';
 import { reviewsOf, reviewSummary } from '../reviews.js';
+import { upcomingFairs, fairSnapshot, today } from '../fairs.js';
 import { makerProfile, publicMaker, readProfile } from '../makers.js';
 
 /** O pedido como a produtora vê: só os itens dela e o contato de quem comprou. */
@@ -73,7 +74,7 @@ function readProduct(body = {}, { partial = false } = {}) {
   }
   if (has('stock')) {
     const stock = Number(body.stock);
-    if (!Number.isInteger(stock) || stock < 0 || stock > 9999) throw new HttpError(400, 'O estoque precisa ser um número inteiro de 0 a 9999.');
+    if (!Number.isInteger(stock) || stock < 0 || stock > 9999) throw new HttpError(400, 'A quantidade reservada para o site precisa ser um número inteiro de 0 a 9999.');
     out.stock = stock;
   }
   if (body.perishable !== undefined || !partial) out.perishable = body.perishable === true;
@@ -168,9 +169,77 @@ export default function produtoraRouter(db) {
     return product;
   };
 
-  // GET /api/produtora/produtos → todos os dela, inclusive pausados
+  /**
+   * Produto como a produtora vê. `stock` é o que sobra reservado para o site (o que ainda pode ser vendido
+   * lá ou levado para a feira). As unidades de pedidos em andamento já saíram do `stock` e ficam guardadas
+   * para os clientes (`guardadoPedidos`).
+   */
+  const toMakerProduct = (product) => {
+    let guardado = 0;
+    let vendidoSite = 0;
+    for (const order of db.data.orders) {
+      if (order.makerCanceled?.[product.maker]) continue;
+      const step = ensureMakerStatus(order).makerStatus[product.maker];
+      for (const item of order.items) {
+        if (item.id !== product.id) continue;
+        if (step === 4) vendidoSite += item.qtd;
+        else if (step >= 1) guardado += item.qtd;
+      }
+    }
+    const vendidoFora = db.data.sales.filter((s) => s.productId === product.id).reduce((sum, s) => sum + s.qtd, 0);
+    return { ...toPublicProduct(product), guardadoPedidos: guardado, vendidoSite, vendidoFora };
+  };
+
+  // GET /api/produtora/produtos → todos os dela, inclusive pausados, com o resumo do estoque
   router.get('/produtos', (req, res) => {
-    res.json(mine(req).map(toPublicProduct));
+    res.json(mine(req).map(toMakerProduct));
+  });
+
+  // ---------- vendas fora do site (feira, evento, na porta de casa) ----------
+  // A produtora reserva uma quantidade para o site. O que não vendeu por lá ela pode vender na feira:
+  // registra aqui e a reserva do site diminui, para ninguém comprar on-line uma peça que já foi vendida.
+  // GET /api/produtora/vendas → mais novas primeiro
+  router.get('/vendas', (req, res) => {
+    res.json(db.data.sales.filter((s) => s.maker === req.maker).sort((a, b) => b.em.localeCompare(a.em)));
+  });
+
+  // POST /api/produtora/produtos/:id/venda-fora { qtd, feiraId? }
+  router.post('/produtos/:id/venda-fora', (req, res) => {
+    const product = findMine(req);
+    const qtd = Number(req.body?.qtd);
+    if (!Number.isInteger(qtd) || qtd < 1 || qtd > 999) throw new HttpError(400, 'Informe quantas unidades vendeu (número inteiro).');
+    if (product.stock === 0) throw new HttpError(409, `${product.name} já está esgotado no site. As unidades de pedidos feitos estão guardadas para os clientes.`);
+    if (qtd > product.stock) {
+      throw new HttpError(409, `Sobraram só ${product.stock} de ${product.name} na reserva do site. As unidades de pedidos feitos estão guardadas para os clientes.`);
+    }
+    let feira = null;
+    if (req.body?.feiraId) {
+      // só feiras de que ela participa, de hoje ou dos últimos 7 dias (registro feito depois da feira)
+      const limite = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+      const fair = upcomingFairs(db, { includePast: true })
+        .find((f) => f.id === req.body.feiraId && f.produtoras.includes(req.maker) && f.data >= limite && f.data <= today());
+      if (!fair) throw new HttpError(400, 'Escolha uma feira de hoje ou dos últimos dias de que você participou.');
+      feira = fairSnapshot(fair);
+    }
+    product.stock -= qtd;
+    const sale = {
+      id: `vd-${randomUUID().slice(0, 8)}`, maker: req.maker, productId: product.id, produto: product.name,
+      qtd, preco: product.price, feira, em: new Date().toISOString(),
+    };
+    db.data.sales.push(sale);
+    db.save();
+    res.status(201).json({ venda: sale, produto: toMakerProduct(product) });
+  });
+
+  // DELETE /api/produtora/vendas/:id → desfaz um registro errado e devolve as unidades para o site
+  router.delete('/vendas/:id', (req, res) => {
+    const idx = db.data.sales.findIndex((s) => s.id === req.params.id && s.maker === req.maker);
+    if (idx < 0) throw new HttpError(404, 'Venda não encontrada.');
+    const [sale] = db.data.sales.splice(idx, 1);
+    const product = db.data.products.find((p) => p.id === sale.productId);
+    if (product) product.stock = Math.min(9999, product.stock + sale.qtd);
+    db.save();
+    res.json({ produto: product && product.maker === req.maker ? toMakerProduct(product) : null });
   });
 
   // POST /api/produtora/produtos { name, desc, category, price, stock, perishable?, kind?, bg?, active? }
@@ -186,7 +255,7 @@ export default function produtoraRouter(db) {
     };
     db.data.products.push(product);
     db.save();
-    res.status(201).json(toPublicProduct(product));
+    res.status(201).json(toMakerProduct(product));
   });
 
   // PUT /api/produtora/produtos/:id/foto  (corpo: o arquivo, Content-Type image/jpeg|png|webp, até 2 MB)
@@ -204,7 +273,7 @@ export default function produtoraRouter(db) {
       product.photo = db.photos.save(product.id, req.body, ext);
       db.save();
       db.photos.remove(old);
-      res.json(toPublicProduct(product));
+      res.json(toMakerProduct(product));
     },
   );
 
@@ -213,7 +282,7 @@ export default function produtoraRouter(db) {
     db.photos.remove(product.photo);
     delete product.photo;
     db.save();
-    res.json(toPublicProduct(product));
+    res.json(toMakerProduct(product));
   });
 
   // PUT /api/produtora/produtos/:id → troca só os campos enviados
@@ -221,7 +290,7 @@ export default function produtoraRouter(db) {
     const product = findMine(req);
     Object.assign(product, readProduct(req.body, { partial: true }));
     db.save();
-    res.json(toPublicProduct(product));
+    res.json(toMakerProduct(product));
   });
 
   return router;

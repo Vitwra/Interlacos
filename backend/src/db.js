@@ -7,6 +7,7 @@ import { PRODUCTS, MAKERS, seedFairs, seedTopics } from './data/seed.js';
 const empty = () => ({ users: [], sessions: [], orders: [], products: structuredClone(PRODUCTS), makerAccounts: [], coupons: [],
   makers: structuredClone(MAKERS), // perfil de entrega/retirada de cada produtora
   fairs: seedFairs(), // feiras e eventos
+  sales: [],            // vendas fora do site (feira, evento) que baixaram a reserva do site
   tickets: [],          // atendimento (dúvidas, reclamações, sugestões)
   topics: seedTopics() }); // fórum
 

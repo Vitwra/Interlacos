@@ -95,3 +95,18 @@
 .aspect-bars .bar span { display: block; height: 100%; background: #d99a1e; border-radius: 999px; }
 .review-card { padding: 18px 22px; display: flex; flex-direction: column; gap: 6px; }
 .review-quote { margin: 4px 0 0; padding: 10px 14px; border-left: 4px solid var(--yarn-lilac); background: var(--bg); border-radius: 0 14px 14px 0; font-style: italic; }
+
+/* reserva do site e vendas na feira */
+.maker-product-actions { flex-wrap: wrap; }
+.stock-detail { flex-basis: 100%; margin: -6px 0 0 96px; }
+.sale-form {
+  flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 14px;
+  background: var(--bg); border-radius: 18px; padding: 14px 16px;
+}
+.sale-form .wide { grid-column: 1 / -1; margin: 0; }
+.next-fair { border-left: 6px solid var(--sage); }
+.next-fair h3 { font-size: 20px; margin-bottom: 2px; }
+.next-fair p { margin: 6px 0 0; }
+.sales-history ul { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+.sales-history li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
+@media (max-width: 560px) { .stock-detail { margin-left: 0; } }

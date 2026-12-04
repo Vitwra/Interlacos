@@ -97,3 +97,15 @@
 .delivery-tag { font-size: 12px; font-weight: 700; color: var(--ink-muted); margin-top: 2px; }
 .delivery-tag.is-on { color: #2f4a2d; }
 .maker-rating { color: #a8720e; font-weight: 700; white-space: nowrap; }
+
+/* esgotado no site */
+.product-card.is-sold-out .product-thumb > :not(.sold-out-ribbon):not(.product-tag) { opacity: .45; filter: grayscale(.6); }
+.sold-out-ribbon {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-8deg);
+  background: var(--wine); color: #fff; font-weight: 800; font-size: 14px; letter-spacing: .02em;
+  padding: 6px 14px; border-radius: 999px; white-space: nowrap; box-shadow: 0 4px 12px rgb(0 0 0 / .15);
+}
+.last-ones { position: absolute; bottom: 12px; left: 12px; background: var(--butter); font-size: 12px; font-weight: 700; }
+.sold-out-note { font-size: 13px; color: var(--ink-muted); margin: 6px 0 0; }
+.sold-out-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; border-left: 6px solid var(--wine); }
+.sold-out-alert p { margin: 0; }

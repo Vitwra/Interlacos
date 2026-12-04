@@ -37,8 +37,14 @@ export function CartProvider({ children }) {
       .map(([id, qty]) => ({ product: getProduct(id), qty: limit(id, qty) }))
       .filter((line) => line.product && line.qty > 0);
 
+    // itens que estavam no carrinho e esgotaram no site (para avisar em vez de sumirem calados)
+    const soldOut = Object.entries(quantities)
+      .map(([id, qty]) => (qty > 0 ? getProduct(id) : null))
+      .filter((p) => p && p.stock === 0);
+
     return {
       lines,
+      soldOut,
       count: lines.reduce((sum, l) => sum + l.qty, 0),
       subtotal: lines.reduce((sum, l) => sum + l.qty * l.product.price, 0),
       qtyOf: (id) => quantities[id] ?? 0,
