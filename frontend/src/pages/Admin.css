@@ -16,3 +16,11 @@
 .admin-table tr.is-off td { color: var(--ink-muted); }
 .admin-actions { display: flex; gap: 14px; justify-content: flex-end; }
 .admin-form .wide { grid-column: 1 / -1; }
+
+/* código de convite / recuperação: mostrado uma vez */
+.invite-card { display: grid; gap: 8px; justify-items: start; border: 2px dashed var(--yarn-butter-d); background: #fffaf0; }
+.invite-code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 1.9rem; font-weight: 700; letter-spacing: .12em; margin: 0;
+  user-select: all;
+}

@@ -50,7 +50,7 @@ function FairForm({ initial, onSave, onCancel }) {
 }
 
 function FairCard({ fair, onEdit, onChanged }) {
-  const { user, token } = useAuth();
+  const { user } = useAuth();
   const [error, setError] = useState('');
   const d = new Date(`${fair.data}T12:00:00`);
   const isMaker = user?.role === 'produtora';
@@ -93,14 +93,14 @@ function FairCard({ fair, onEdit, onChanged }) {
                 type="button"
                 className={`btn ${going ? 'btn-added' : 'btn-soft'}`}
                 aria-pressed={going}
-                onClick={() => act(async () => onChanged(await api(`/feiras/${fair.id}/participar`, { method: 'POST', token, body: { vou: !going } })))}
+                onClick={() => act(async () => onChanged(await api(`/feiras/${fair.id}/participar`, { method: 'POST', body: { vou: !going } })))}
               >
                 {going ? 'Vou participar ✓' : 'Vou participar'}
               </button>
             )}
             {fair.podeEditar && <button type="button" className="link-btn" onClick={onEdit}>Editar</button>}
             {fair.podeEditar && (
-              <button type="button" className="link-btn danger" onClick={() => act(async () => { await api(`/feiras/${fair.id}`, { method: 'DELETE', token }); onChanged(null, fair.id); })}>
+              <button type="button" className="link-btn danger" onClick={() => act(async () => { await api(`/feiras/${fair.id}`, { method: 'DELETE' }); onChanged(null, fair.id); })}>
                 Apagar
               </button>
             )}
@@ -113,7 +113,7 @@ function FairCard({ fair, onEdit, onChanged }) {
 }
 
 export default function Feiras() {
-  const { user, token } = useAuth();
+  const { user } = useAuth();
   const { fairs, status, reload } = useProducts();
   const [editing, setEditing] = useState(null); // null · 'nova' · id
   const canCreate = user && (user.role === 'produtora' || user.admin);
@@ -128,7 +128,7 @@ export default function Feiras() {
 
   const saved = () => { setEditing(null); reload(); };
   const save = async (id, form) => {
-    await api(id ? `/feiras/${id}` : '/feiras', { method: id ? 'PUT' : 'POST', token, body: form });
+    await api(id ? `/feiras/${id}` : '/feiras', { method: id ? 'PUT' : 'POST', body: form });
     saved();
   };
 

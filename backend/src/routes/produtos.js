@@ -1,19 +1,13 @@
-import { reviewsOf, reviewSummary } from '../reviews.js';
+// Público: catálogo, categorias e produtoras.
 import { Router } from 'express';
 import { CATEGORIES } from '../data/seed.js';
 import { allMakers, publicMaker } from '../makers.js';
+import { reviewsOf, reviewSummary } from '../reviews.js';
 import { HttpError } from '../errors.js';
+import { normalizeText } from '../validate.js';
+import { toPublicProduct } from '../products.js';
 
-const craftIds = CATEGORIES.filter((c) => c.craft).map((c) => c.id);
 
-/** Formato que o front-end usa. Entrega e retirada vêm de GET /api/produtoras. */
-export const toPublicProduct = (p) => ({
-  ...p,
-  tag: craftIds.includes(p.category) ? 'Feito à mão' : 'Da roça',
-});
-
-export const normalizeText = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-const normalize = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 export default function produtosRouter(db) {
   const router = Router();
@@ -41,8 +35,8 @@ export default function produtosRouter(db) {
       list = list.filter((p) => p.category === categoria);
     }
     if (typeof busca === 'string' && busca.trim()) {
-      const q = normalize(busca.trim());
-      list = list.filter((p) => normalize(`${p.name} ${p.desc} ${p.maker}`).includes(q));
+      const q = normalizeText(busca.trim());
+      list = list.filter((p) => normalizeText(`${p.name} ${p.desc} ${p.maker}`).includes(q));
     }
     res.json(list.map(toPublicProduct));
   });

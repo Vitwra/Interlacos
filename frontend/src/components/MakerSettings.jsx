@@ -5,6 +5,8 @@ import { useProducts } from '../context/ProductsContext';
 import { Link } from 'react-router-dom';
 import { PICKUP_TYPES, fairLabel, fairWhen } from '../data/pickup';
 import PlaceIcon from './PlaceIcon';
+import Doodle from './Doodle';
+import { resizeImage } from '../resizeImage';
 
 const NEW_POINT = { tipo: 'casa', nome: '', endereco: '', quando: '' };
 const priceText = (n) => (n ? n.toFixed(2).replace('.', ',') : '');
@@ -13,27 +15,43 @@ const parsePrice = (t) => {
   return s === '' ? 0 : Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
 };
 
-/** Aba "Entrega e retirada" da área da produtora. */
+/** Aba "Perfil e entrega" da área da produtora. */
 export default function MakerSettings() {
-  const { token, user } = useAuth();
+  const { user, sessionId } = useAuth();
   const { reload: reloadCatalog, fairs } = useProducts();
   const [fairError, setFairError] = useState('');
 
   const toggleFair = async (fair, vou) => {
     setFairError('');
     try {
-      await api(`/feiras/${fair.id}/participar`, { method: 'POST', token, body: { vou } });
+      await api(`/feiras/${fair.id}/participar`, { method: 'POST', body: { vou } });
       reloadCatalog();
     } catch (err) { setFairError(err.message); }
   };
   const [form, setForm] = useState(null);
   const [state, setState] = useState({ busy: false, error: '', saved: false, loadError: '' });
+  const [photoState, setPhotoState] = useState({ busy: false, error: '' });
+
+  // a foto do perfil é enviada na hora (não espera o "Salvar")
+  const changePhoto = async (file) => {
+    setPhotoState({ busy: true, error: '' });
+    try {
+      const saved = file
+        ? await api('/produtora/perfil/foto', { method: 'PUT', body: await resizeImage(file) })
+        : await api('/produtora/perfil/foto', { method: 'DELETE' });
+      setForm((f) => ({ ...f, foto: saved.foto }));
+      setPhotoState({ busy: false, error: '' });
+      reloadCatalog();
+    } catch (err) {
+      setPhotoState({ busy: false, error: err.message });
+    }
+  };
 
   useEffect(() => {
-    api('/produtora/perfil', { token })
+    api('/produtora/perfil')
       .then((p) => setForm({ ...p, taxaTexto: priceText(p.taxaEntrega) }))
       .catch((err) => setState((s) => ({ ...s, loadError: err.message })));
-  }, [token]);
+  }, [sessionId]);
 
   if (state.loadError) return <p className="form-error" role="alert">{state.loadError}</p>;
   if (!form) return <p className="muted" role="status">Carregando…</p>;
@@ -48,8 +66,8 @@ export default function MakerSettings() {
     setState((s) => ({ ...s, busy: true, error: '', saved: false }));
     try {
       const saved = await api('/produtora/perfil', {
-        method: 'PUT', token,
-        body: { nota: form.nota, fazEntrega: form.fazEntrega, taxaEntrega: taxa, areaEntrega: form.areaEntrega, pontos: form.pontos },
+        method: 'PUT',
+        body: { nota: form.nota, fazEntrega: form.fazEntrega, taxaEntrega: taxa, areaEntrega: form.areaEntrega, pontos: form.pontos, bio: form.bio, whatsapp: form.whatsapp, exibirWhatsapp: form.exibirWhatsapp },
       });
       setForm({ ...saved, taxaTexto: priceText(saved.taxaEntrega) });
       setState((s) => ({ ...s, busy: false, saved: true }));
@@ -61,6 +79,42 @@ export default function MakerSettings() {
 
   return (
     <form className="maker-list settings" onSubmit={save} noValidate>
+      <section className="card settings-card">
+        <h2 className="admin-form-title">Seu perfil na loja</h2>
+        <p className="muted small">Aparece na sua página, quando o cliente clica no seu nome em um produto.</p>
+        <div className="profile-photo-row">
+          {form.foto
+            ? <img src={form.foto} alt="Sua foto de perfil" className="maker-avatar" />
+            : <span className="maker-avatar is-empty"><Doodle kind="yarn" size={52} /></span>}
+          <div className="photo-row">
+            <label className={`btn btn-soft photo-pick${photoState.busy ? ' is-busy' : ''}`}>
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/*" className="sr-only" disabled={photoState.busy}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) changePhoto(f); }} />
+              {photoState.busy ? 'Enviando…' : form.foto ? 'Trocar foto' : 'Colocar foto'}
+            </label>
+            {form.foto && <button type="button" className="link-btn danger" onClick={() => changePhoto(null)} disabled={photoState.busy}>Tirar foto</button>}
+          </div>
+        </div>
+        {photoState.error && <p className="form-error" role="alert">{photoState.error}</p>}
+        <div className="field">
+          <label htmlFor="ms-bio">Sua história</label>
+          <textarea id="ms-bio" className="input" rows={4} maxLength={600} value={form.bio ?? ''} onChange={(e) => set({ bio: e.target.value })}
+            placeholder="Ex.: Faço queijo com o leite das nossas vacas desde 1990, no sítio da família." />
+          <span className="muted small">{(form.bio ?? '').length}/600</span>
+        </div>
+        <div className="settings-row">
+          <div className="field">
+            <label htmlFor="ms-zap">WhatsApp (com DDD)</label>
+            <input id="ms-zap" className="input" inputMode="tel" value={form.whatsapp ?? ''} maxLength={20} onChange={(e) => set({ whatsapp: e.target.value })} placeholder="31 98765-4321" />
+          </div>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={!!form.exibirWhatsapp} onChange={(e) => set({ exibirWhatsapp: e.target.checked })} />
+          Quero mostrar meu WhatsApp na loja para os clientes falarem comigo
+        </label>
+        <p className="muted small">Sem essa marcação, o número fica guardado e ninguém vê. Seu e-mail e o telefone da conta nunca aparecem.</p>
+      </section>
+
       <section className="card settings-card">
         <h2 className="admin-form-title">Sobre seus pedidos</h2>
         <div className="field">

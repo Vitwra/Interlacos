@@ -149,7 +149,7 @@ function OrderCard({ order, onChange }) {
             {order.status === 1 ? 'Recusar' : 'Cancelar'}
           </button>
         )}
-        {order.status > 1 && !canceling && (
+        {order.status > 1 && !canceling && !(order.status === 4 && order.avaliacao) && (
           <button type="button" className="link-btn" disabled={state.busy} onClick={() => send({ status: order.status - 1 })}>
             Voltar etapa
           </button>
@@ -165,7 +165,7 @@ function OrderCard({ order, onChange }) {
 }
 
 export default function Produtora() {
-  const { user, token } = useAuth();
+  const { user, sessionId } = useAuth();
   const [data, setData] = useState({ status: 'loading', orders: [], error: '' });
   const [filter, setFilter] = useState('abertos');
   const [params, setParams] = useSearchParams();
@@ -173,17 +173,17 @@ export default function Produtora() {
 
   const load = useCallback(() => {
     setData((d) => ({ ...d, status: 'loading' }));
-    api('/produtora/pedidos', { token })
+    api('/produtora/pedidos')
       .then((orders) => setData({ status: 'ready', orders, error: '' }))
       .catch((err) => setData({ status: 'error', orders: [], error: err.message }));
-  }, [token]);
+  }, [sessionId]);
 
   useEffect(() => { if (user.role === 'produtora') load(); }, [load, user.role]);
 
   if (user.role !== 'produtora') return <Navigate to="/perfil" replace />;
 
   const changeOrder = async (code, change) => {
-    const updated = await api(`/produtora/pedidos/${encodeURIComponent(code)}`, { method: 'PATCH', token, body: change });
+    const updated = await api(`/produtora/pedidos/${encodeURIComponent(code)}`, { method: 'PATCH', body: change });
     setData((d) => ({ ...d, orders: d.orders.map((o) => (o.code === code ? updated : o)) }));
   };
 
@@ -220,7 +220,7 @@ export default function Produtora() {
         </section>
 
         <div className="maker-tabs" role="tablist" aria-label="Área da produtora">
-          {[['pedidos', 'Pedidos'], ['produtos', 'Meus produtos'], ['entrega', 'Entrega e retirada'], ['avaliacoes', 'Avaliações'], ['atendimento', 'Atendimento']].map(([id, label]) => (
+          {[['pedidos', 'Pedidos'], ['produtos', 'Meus produtos'], ['entrega', 'Perfil e entrega'], ['avaliacoes', 'Avaliações'], ['atendimento', 'Atendimento']].map(([id, label]) => (
             <button
               key={id}
               type="button"

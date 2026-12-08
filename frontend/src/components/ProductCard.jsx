@@ -1,9 +1,18 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useProducts } from '../context/ProductsContext';
 import { formatBRL } from '../data/products';
 import ProductArt from './ProductArt';
 import FavoriteButton from './FavoriteButton';
 import { fairWhen } from '../data/pickup';
+
+// cores do fio da moldura: cada vez que o mouse entra no card, sorteia uma diferente da anterior
+const FRAME_COLORS = ['sage', 'pink', 'lilac', 'butter', 'blue', 'peach'];
+const nextColor = (prev) => {
+  const options = FRAME_COLORS.filter((c) => c !== prev);
+  return options[Math.floor(Math.random() * options.length)];
+};
 
 /** Card do catálogo. `highlighted` mostra a moldura de fio. */
 export default function ProductCard({ product, highlighted = false, onHighlight }) {
@@ -16,9 +25,13 @@ export default function ProductCard({ product, highlighted = false, onHighlight 
   const atLimit = !soldOut && qtyOf(product.id) >= product.stock;
   // esgotou no site: se a produtora vai a uma feira, ainda dá para procurar lá
   const nextFair = soldOut ? fairsOf(product.maker)[0] : null;
+  const [frame, setFrame] = useState(() => nextColor());
 
   return (
-    <article className={`product-card${highlighted ? ' is-highlighted' : ''}${soldOut ? ' is-sold-out' : ''}`}>
+    <article
+      className={`product-card frame-${frame}${highlighted ? ' is-highlighted' : ''}${soldOut ? ' is-sold-out' : ''}`}
+      onMouseEnter={() => setFrame(nextColor)}
+    >
       <svg className="yarn-frame" aria-hidden="true">
         <rect className="yarn-frame-base" />
         <rect className="yarn-frame-twist" />
@@ -43,7 +56,7 @@ export default function ProductCard({ product, highlighted = false, onHighlight 
       <h3 className="product-name">{product.name}</h3>
       <p className="product-desc">{product.desc}</p>
       <p className="product-maker">
-        por {product.maker}
+        por <Link to={`/produtos?produtora=${encodeURIComponent(product.maker)}`} className="maker-link">{product.maker}</Link>
         {maker?.avaliacao?.total > 0 && (
           <span className="maker-rating" title={`${maker.avaliacao.total} ${maker.avaliacao.total === 1 ? 'avaliação' : 'avaliações'}`}>
             {' '}· <span aria-hidden="true">★</span> {maker.avaliacao.media.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}

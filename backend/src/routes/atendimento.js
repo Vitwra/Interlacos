@@ -4,17 +4,12 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../errors.js';
 import { requireAuth } from '../auth.js';
-import { createLimiter, displayName } from '../limits.js';
+import { createLimiter } from '../limits.js';
+import { displayName } from '../people.js';
+import { hasKey, readMessage as text } from '../validate.js';
 
 export const TICKET_TYPES = { duvida: 'Dúvida', reclamacao: 'Reclamação', sugestao: 'Sugestão' };
 export const TICKET_STATUS = { aberto: 'Aberto', em_analise: 'Em análise', resolvido: 'Resolvido' };
-
-const text = (value, label, min, max) => {
-  const v = typeof value === 'string' ? value.trim() : '';
-  if (v.length < min) throw new HttpError(400, `Escreva ${label} (pelo menos ${min} letras).`);
-  if (v.length > max) throw new HttpError(400, `${label[0].toUpperCase()}${label.slice(1)} pode ter até ${max} letras.`);
-  return v;
-};
 
 export default function atendimentoRouter(db) {
   const router = Router();
@@ -74,7 +69,7 @@ export default function atendimentoRouter(db) {
   router.post('/', (req, res) => {
     perDay.check(req.user.id);
     const { tipo, pedido, produtora } = req.body ?? {};
-    if (!TICKET_TYPES[tipo]) throw new HttpError(400, 'Escolha: dúvida, reclamação ou sugestão.');
+    if (!hasKey(TICKET_TYPES, tipo)) throw new HttpError(400, 'Escolha: dúvida, reclamação ou sugestão.');
     const assunto = text(req.body?.assunto, 'o assunto', 3, 100);
     const mensagem = text(req.body?.mensagem, 'a mensagem', 10, 2000);
 
@@ -128,7 +123,7 @@ export default function atendimentoRouter(db) {
   router.patch('/:code', (req, res) => {
     const t = find(req);
     const { status } = req.body ?? {};
-    if (!TICKET_STATUS[status]) throw new HttpError(400, 'Andamento inválido.');
+    if (!hasKey(TICKET_STATUS, status)) throw new HttpError(400, 'Andamento inválido.');
     const rel = relation(req.user, t);
     if (rel !== 'equipe' && !(rel === 'dono' && ['resolvido', 'aberto'].includes(status))) {
       throw new HttpError(403, 'Só a equipe muda o andamento deste chamado.');

@@ -16,8 +16,10 @@ const app = createApp({
   admins: (process.env.ADMINS || '').split(','),
   dbFile: process.env.DB_FILE || 'data/db.json',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  trustProxy: Number(process.env.TRUST_PROXY) || 0,
+  siteDir: process.env.SITE_DIR || null, // produção: frontend/dist (veja o Dockerfile)
 });
 
 app.listen(port, () => {
-  console.log(`API do Interlaços rodando em http://localhost:${port}/api`);
+  console.log(`API do Interlaços rodando em http://localhost:${port}/api${process.env.SITE_DIR ? ' (e o site em /)' : ''}`);
 });

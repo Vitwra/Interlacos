@@ -46,6 +46,7 @@ export default function Header({ showNav = true }) {
           <NavLink to="/produtos">Produtos</NavLink>
           <NavLink to="/feiras">Feiras</NavLink>
           <NavLink to="/forum">Fórum</NavLink>
+          <NavLink to="/impacto">Impacto</NavLink>
           <NavLink to="/ajuda">Ajuda</NavLink>
         </nav>
       )}

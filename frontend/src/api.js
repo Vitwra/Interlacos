@@ -9,20 +9,19 @@ export class ApiError extends Error {
 }
 
 /**
- * fetch com JSON e token. Lança ApiError com a mensagem do servidor ({ erro }).
+ * fetch com JSON. Lança ApiError com a mensagem do servidor ({ erro }).
+ * A sessão vai sozinha num cookie HttpOnly (o JavaScript da página nunca vê o token).
  * @param {string} path ex.: '/auth/login'
- * @param {{ method?: string, body?: unknown, token?: string|null }} [options]
+ * @param {{ method?: string, body?: unknown }} [options]
  */
-export async function api(path, { method = 'GET', body, token } = {}) {
+export async function api(path, { method = 'GET', body } = {}) {
   const isFile = body instanceof Blob; // fotos vão como arquivo, o resto como JSON
   let res;
   try {
     res = await fetch(BASE + path, {
       method,
-      headers: {
-        ...(body !== undefined ? { 'Content-Type': isFile ? body.type : 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      credentials: 'include', // manda o cookie de sessão
+      headers: body !== undefined ? { 'Content-Type': isFile ? body.type : 'application/json' } : {},
       body: body === undefined || isFile ? body : JSON.stringify(body),
     });
   } catch {

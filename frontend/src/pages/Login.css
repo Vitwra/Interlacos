@@ -28,6 +28,7 @@
   height: 40px; padding: 0 12px; border: 0; border-radius: 14px;
   background: var(--sand); color: var(--brown); font-size: 14px; font-weight: 700; cursor: pointer;
 }
+.login-card > form { display: flex; flex-direction: column; gap: 16px; }
 .forgot { align-self: flex-end; margin-top: -6px; font-size: 14px; font-weight: 700; }
 
 .or { display: flex; align-items: center; gap: 12px; color: var(--ink-muted); font-size: 14px; }

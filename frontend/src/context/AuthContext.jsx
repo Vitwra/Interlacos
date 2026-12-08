@@ -1,60 +1,55 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 
-const TOKEN_KEY = 'interlacos:token';
 const AuthContext = createContext(null);
+const OLD_TOKEN_KEY = 'interlacos:token'; // versões antigas guardavam o token aqui
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState(null);
-  // 'checking' enquanto confere um token salvo; depois 'ready'
-  const [status, setStatus] = useState(() => (localStorage.getItem(TOKEN_KEY) ? 'checking' : 'ready'));
+  // 'checking' enquanto pergunta ao servidor se há sessão (cookie); depois 'ready'
+  const [status, setStatus] = useState('checking');
 
-  const saveSession = useCallback(({ token: newToken, usuario }) => {
-    localStorage.setItem(TOKEN_KEY, newToken);
-    setToken(newToken);
+  const saveSession = useCallback(({ usuario }) => {
     setUser(usuario);
     setStatus('ready');
   }, []);
 
   const clearSession = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    setToken(null);
     setUser(null);
     setStatus('ready');
   }, []);
 
-  // Ao abrir o site com um token salvo, busca quem é o usuário.
+  // Ao abrir o site, pergunta quem está logado. A sessão fica num cookie HttpOnly, que o
+  // JavaScript não lê: um script malicioso na página não consegue roubar a sessão.
   useEffect(() => {
-    if (!token || user) return;
+    localStorage.removeItem(OLD_TOKEN_KEY);
     let cancelled = false;
-    api('/auth/eu', { token })
-      .then((u) => { if (!cancelled) { setUser(u); setStatus('ready'); } })
-      .catch((err) => {
-        if (cancelled) return;
-        if (err.status === 401) clearSession();
-        else setStatus('ready'); // servidor fora do ar: mantém o token e tenta depois
-      });
+    api('/auth/eu')
+      .then((u) => { if (!cancelled) saveSession({ usuario: u }); })
+      .catch(() => { if (!cancelled) clearSession(); }); // 401 (sem sessão) ou servidor fora do ar
     return () => { cancelled = true; };
-  }, [token, user, clearSession]);
+  }, [saveSession, clearSession]);
 
   const value = useMemo(() => ({
     user,
-    token,
+    /** Muda quando alguém entra ou sai: use nas dependências de efeitos que buscam dados da conta. */
+    sessionId: user?.id ?? null,
     status,
+    /** Depois de ativar o acesso de produtora, por exemplo. */
+    setUser,
     login: async (email, senha) => saveSession(await api('/auth/login', { method: 'POST', body: { email, senha } })),
     register: async (nome, email, senha, aceite) => saveSession(await api('/auth/cadastro', { method: 'POST', body: { nome, email, senha, aceite } })),
     /** Exclui a conta (pede a senha) e sai. */
     deleteAccount: async (senha) => {
-      await api('/auth/eu', { method: 'DELETE', token, body: { senha } });
+      await api('/auth/eu', { method: 'DELETE', body: { senha } });
       clearSession();
     },
     logout: async () => {
-      try { await api('/auth/sair', { method: 'POST', token }); } catch { /* sai mesmo assim */ }
+      try { await api('/auth/sair', { method: 'POST' }); } catch { /* sai mesmo assim */ }
       clearSession();
     },
     updateProfile: async (changes) => {
-      const updated = await api('/auth/eu', { method: 'PATCH', token, body: changes });
+      const updated = await api('/auth/eu', { method: 'PATCH', body: changes });
       setUser(updated);
       return updated;
     },
@@ -65,7 +60,7 @@ export function AuthProvider({ children }) {
       const optimistic = was ? user.favorites.filter((f) => f !== id) : [...user.favorites, id];
       setUser((u) => ({ ...u, favorites: optimistic }));
       try {
-        const favorites = await api(`/favoritos/${id}`, { method: was ? 'DELETE' : 'PUT', token });
+        const favorites = await api(`/favoritos/${id}`, { method: was ? 'DELETE' : 'PUT' });
         setUser((u) => ({ ...u, favorites }));
       } catch (err) {
         setUser((u) => ({ ...u, favorites: user.favorites }));
@@ -74,11 +69,11 @@ export function AuthProvider({ children }) {
     },
     /** Chama uma rota de /enderecos e guarda a lista que ela devolve. */
     addressRequest: async (path, method, body) => {
-      const addresses = await api(`/enderecos${path}`, { method, token, body });
+      const addresses = await api(`/enderecos${path}`, { method, body });
       setUser((u) => ({ ...u, addresses }));
       return addresses;
     },
-  }), [user, token, status, saveSession, clearSession]);
+  }), [user, status, saveSession, clearSession]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

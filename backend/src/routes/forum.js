@@ -4,8 +4,9 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../errors.js';
 import { requireAuth, currentUser } from '../auth.js';
-import { createLimiter, displayName, roleOf } from '../limits.js';
-import { normalizeText } from './produtos.js';
+import { createLimiter } from '../limits.js';
+import { displayName, roleOf } from '../people.js';
+import { hasKey, normalizeText, readMessage as text } from '../validate.js';
 
 export const FORUM_CATEGORIES = {
   duvidas: 'Dúvidas e ajuda',
@@ -13,13 +14,6 @@ export const FORUM_CATEGORIES = {
   receitas: 'Receitas e técnicas',
   produtoras: 'Para produtoras',
   geral: 'Conversa geral',
-};
-
-const text = (value, label, min, max) => {
-  const v = typeof value === 'string' ? value.trim() : '';
-  if (v.length < min) throw new HttpError(400, `Escreva ${label} (pelo menos ${min} letras).`);
-  if (v.length > max) throw new HttpError(400, `${label[0].toUpperCase()}${label.slice(1)} pode ter até ${max} letras.`);
-  return v;
 };
 
 export default function forumRouter(db) {
@@ -81,7 +75,7 @@ export default function forumRouter(db) {
   router.post('/topicos', auth, (req, res) => {
     topicLimit.check(req.user.id);
     const { categoria, produtora } = req.body ?? {};
-    if (!FORUM_CATEGORIES[categoria]) throw new HttpError(400, 'Escolha um assunto.');
+    if (!hasKey(FORUM_CATEGORIES, categoria)) throw new HttpError(400, 'Escolha um assunto.');
     if (produtora && !db.data.makers.some((m) => m.name === produtora)) throw new HttpError(400, 'Produtora não encontrada.');
     const topic = {
       id: `tp-${randomUUID().slice(0, 8)}`,

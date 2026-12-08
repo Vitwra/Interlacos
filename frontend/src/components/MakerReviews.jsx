@@ -8,14 +8,14 @@ const date = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit'
 
 /** Avaliações recebidas pela produtora: médias, índice de recomendação e recados. */
 export default function MakerReviews() {
-  const { token } = useAuth();
+  const { sessionId } = useAuth();
   const [data, setData] = useState({ status: 'loading' });
 
   useEffect(() => {
-    api('/produtora/avaliacoes', { token })
+    api('/produtora/avaliacoes')
       .then((d) => setData({ status: 'ready', ...d }))
       .catch((err) => setData({ status: 'error', error: err.message }));
-  }, [token]);
+  }, [sessionId]);
 
   if (data.status === 'loading') return <p className="muted" role="status">Buscando avaliações…</p>;
   if (data.status === 'error') return <p className="form-error" role="alert">{data.error}</p>;
@@ -64,6 +64,12 @@ export default function MakerReviews() {
           </div>
           <p className="muted small">{ASPECTS.map((a) => `${a.label}: ${r.aspectos[a.id]}★`).join(' · ')}</p>
           {r.conselho ? <blockquote className="review-quote">“{r.conselho}”</blockquote> : <p className="muted small">Sem recado.</p>}
+          {r.foto && (
+            <a href={r.foto} target="_blank" rel="noreferrer" className="review-photo-link">
+              <img src={r.foto} alt={`Foto enviada por ${r.cliente}`} className="review-photo-thumb" />
+              <span className="small">Foto enviada por {r.cliente}</span>
+            </a>
+          )}
         </article>
       ))}
     </div>

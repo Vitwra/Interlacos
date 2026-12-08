@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Doodle, { DoodleGroup } from '../components/Doodle';
+import ForgotPassword from '../components/ForgotPassword';
 import { YarnPath } from '../components/Yarn';
 import './Login.css';
 
@@ -23,7 +24,9 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, status, login, register } = useAuth();
-  const [mode, setMode] = useState('login');
+  // 'login' | 'signup' | 'forgot' (/login?senha=1 abre direto na recuperação)
+  const [mode, setMode] = useState(() => (new URLSearchParams(location.search).has('senha') ? 'forgot' : 'login'));
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [form, setForm] = useState({ nome: '', email: '', senha: '' });
@@ -60,6 +63,12 @@ export default function Login() {
     }
   };
 
+  const resetDone = (email) => {
+    setForm({ ...form, email, senha: '' });
+    setNotice('Senha trocada. Entre com a senha nova.');
+    setMode('login');
+  };
+
   // Quem já está logado não precisa ver esta tela.
   if (status === 'ready' && user && !busy) return <Navigate to={destination} replace />;
 
@@ -72,6 +81,12 @@ export default function Login() {
         Interlaços
       </Link>
 
+      {mode === 'forgot' ? (
+        <div className="login-card">
+          <Doodle kind="cowHappy" size={110} className="login-cow" />
+          <ForgotPassword initialEmail={form.email} onDone={resetDone} onBack={() => { setMode('login'); setError(''); }} />
+        </div>
+      ) : (
       <form className="login-card" onSubmit={handleSubmit} noValidate>
         <Doodle kind="cowHappy" size={110} className="login-cow" />
 
@@ -113,7 +128,7 @@ export default function Login() {
         </div>
 
         {!isLogin && <p className="muted small pw-hint">Use pelo menos 8 caracteres.</p>}
-        {isLogin && <Link to="/ajuda?assunto=senha" className="forgot">Esqueci minha senha</Link>}
+        {isLogin && <button type="button" className="forgot link-btn" onClick={() => { setMode('forgot'); setError(''); setNotice(''); }}>Esqueci minha senha</button>}
         {!isLogin && (
           <label className="check terms-check">
             <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} />
@@ -121,6 +136,7 @@ export default function Login() {
           </label>
         )}
 
+        {notice && !error && <p className="saved" role="status">{notice}</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy} aria-busy={busy}>
@@ -135,6 +151,7 @@ export default function Login() {
           </button>
         </p>
       </form>
+      )}
     </main>
   );
 }

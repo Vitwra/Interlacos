@@ -2,10 +2,12 @@ import { Router } from 'express';
 import { HttpError } from '../errors.js';
 import { requireAuth } from '../auth.js';
 import { makerProfile } from '../makers.js';
-import { fairsOf, fairSnapshot } from '../fairs.js';
+import { fairsOf, fairSnapshot, acceptsOrders, MIN_NOTICE_HOURS } from '../fairs.js';
+import { rawPhoto, checkPhoto } from '../uploads.js';
 import { toCustomerOrder as toPublicOrder, ensureMakerStatus, cancelMakerPart } from '../orders.js';
 import { readReview } from '../reviews.js';
 import { applyCoupon } from '../coupons.js';
+import { hasKey, ownValue } from '../validate.js';
 
 export default function pedidosRouter(db) {
   const router = Router();
@@ -26,6 +28,18 @@ export default function pedidosRouter(db) {
 
   router.get('/:codigo', (req, res) => res.json(toPublicOrder(findMine(req))));
 
+  // Nome de produtora vindo do cliente: só vale se for uma das produtoras do pedido.
+  // (hasKey barra "__proto__", "constructor"… que de outro modo pareceriam existir.)
+  const makerIn = (order, maker) => {
+    if (!hasKey(order.makerStatus, maker)) throw new HttpError(400, 'Essa produtora não está neste pedido.');
+    return maker;
+  };
+  const reviewOf = (order, maker) => {
+    const review = ownValue(order.reviews, maker);
+    if (!review) throw new HttpError(404, 'Avaliação não encontrada.');
+    return review;
+  };
+
   // POST /api/pedidos/:codigo/cancelar { produtora?, motivo? }
   // O cliente cancela enquanto a produtora não começou o preparo (andamento "Recebido").
   // Sem produtora: cancela o pedido todo (todas precisam estar em "Recebido").
@@ -34,12 +48,11 @@ export default function pedidosRouter(db) {
     const { produtora } = req.body ?? {};
     const motivo = typeof req.body?.motivo === 'string' ? req.body.motivo.trim().slice(0, 200) || null : null;
     const targets = produtora
-      ? [produtora]
+      ? [makerIn(order, produtora)]
       : Object.keys(order.makerStatus).filter((m) => order.makerStatus[m] > 0);
     if (targets.length === 0) throw new HttpError(409, 'Este pedido já foi cancelado.');
     for (const m of targets) {
       const st = order.makerStatus[m];
-      if (st === undefined) throw new HttpError(400, `${m} não está neste pedido.`);
       if (st === 0) throw new HttpError(409, `A parte de ${m} já foi cancelada.`);
       if (st > 1) throw new HttpError(409, `${m} já começou a preparar. Para cancelar, fale com ela pela página de Ajuda.`);
     }
@@ -52,12 +65,36 @@ export default function pedidosRouter(db) {
   // Só depois que a parte da produtora foi entregue. Pode ser editada depois.
   router.put('/:codigo/avaliacao', (req, res) => {
     const order = findMine(req);
-    const maker = req.body?.produtora;
-    if (order.makerStatus[maker] === undefined) throw new HttpError(400, 'Essa produtora não está neste pedido.');
+    const maker = makerIn(order, req.body?.produtora);
     if (order.makerStatus[maker] !== 4) throw new HttpError(409, 'Você poderá avaliar quando receber os itens.');
     order.reviews ??= {};
     const now = new Date().toISOString();
-    order.reviews[maker] = { ...readReview(req.body), em: order.reviews[maker]?.em ?? now, editadaEm: order.reviews[maker] ? now : null };
+    const foto = order.reviews[maker]?.foto;
+    order.reviews[maker] = { ...readReview(req.body), em: order.reviews[maker]?.em ?? now, editadaEm: order.reviews[maker] ? now : null, ...(foto ? { foto } : {}) };
+    db.save();
+    res.json(toPublicOrder(order));
+  });
+
+  // PUT /api/pedidos/:codigo/avaliacao/foto?produtora=… (corpo: a foto) → foto do produto recebido, opcional.
+  // Vai junto com a avaliação: a produtora e o cliente veem.
+  router.put('/:codigo/avaliacao/foto', rawPhoto(), (req, res) => {
+    const order = findMine(req);
+    const maker = makerIn(order, req.query.produtora);
+    const review = ownValue(order.reviews, maker);
+    if (!review) throw new HttpError(409, 'Envie a avaliação antes da foto.');
+    const ext = checkPhoto(req);
+    const old = review.foto;
+    review.foto = db.photos.save(`av-${order.code.slice(1)}`, req.body, ext);
+    db.save();
+    db.photos.remove(old);
+    res.json(toPublicOrder(order));
+  });
+
+  router.delete('/:codigo/avaliacao/foto', (req, res) => {
+    const order = findMine(req);
+    const review = reviewOf(order, req.query.produtora);
+    db.photos.remove(review.foto);
+    delete review.foto;
     db.save();
     res.json(toPublicOrder(order));
   });
@@ -74,7 +111,14 @@ export default function pedidosRouter(db) {
     const { itens, recebimento } = req.body ?? {};
     if (!Array.isArray(itens) || itens.length === 0) throw new HttpError(400, 'O carrinho está vazio.');
 
-    const lines = itens.map(({ id, qtd }) => {
+    // o mesmo produto em duas linhas vira uma só, para conferir o estoque pela soma
+    const merged = new Map();
+    for (const item of itens) {
+      const { id, qtd } = item ?? {};
+      if (!Number.isInteger(qtd)) throw new HttpError(400, 'Quantidade inválida.');
+      merged.set(id, (merged.get(id) ?? 0) + qtd);
+    }
+    const lines = [...merged].map(([id, qtd]) => {
       const product = db.data.products.find((p) => p.id === id);
       if (!product) throw new HttpError(400, `Produto ${id} não existe.`);
       if (product.active === false) throw new HttpError(409, `${product.name} não está mais à venda.`);
@@ -87,7 +131,7 @@ export default function pedidosRouter(db) {
     if (!recebimento || typeof recebimento !== 'object') throw new HttpError(400, 'Escolha como receber de cada produtora.');
     const makers = [...new Set(lines.map((l) => l.product.maker))];
     const fulfillment = Object.fromEntries(makers.map((maker) => {
-      const choice = recebimento[maker];
+      const choice = ownValue(recebimento, maker);
       const profile = makerProfile(db, maker);
       if (choice?.tipo === 'entrega') {
         if (!profile.fazEntrega) throw new HttpError(400, `${maker} não faz entrega. Escolha um local de retirada.`);
@@ -101,6 +145,7 @@ export default function pedidosRouter(db) {
       if (choice?.tipo === 'feira') {
         const fair = fairsOf(db, maker).find((f) => f.id === choice.feiraId);
         if (!fair) throw new HttpError(400, `${maker} não estará nessa feira (ou ela já passou). Escolha outra opção.`);
+        if (!acceptsOrders(fair)) throw new HttpError(400, `${fair.nome} começa em menos de ${MIN_NOTICE_HOURS} horas: não dá tempo de ${maker} preparar. Escolha a próxima data ou outra opção.`);
         return [maker, { tipo: 'feira', taxa: 0, feira: fairSnapshot(fair) }];
       }
       throw new HttpError(400, `Escolha como receber os itens de ${maker}.`);

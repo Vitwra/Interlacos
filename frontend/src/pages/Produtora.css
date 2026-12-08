@@ -110,3 +110,8 @@
 .sales-history ul { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
 .sales-history li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
 @media (max-width: 560px) { .stock-detail { margin-left: 0; } }
+
+/* perfil público */
+.profile-photo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin: 6px 0 14px; }
+.maker-avatar { width: 92px; height: 92px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 4px var(--surface), 0 0 0 6px var(--yarn-sage); }
+.maker-avatar.is-empty { display: grid; place-items: center; background: var(--lilac-bg); }

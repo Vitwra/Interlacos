@@ -12,10 +12,10 @@ export function ProductsProvider({ children }) {
   const [status, setStatus] = useState('loading'); // loading · ready · error
   const [error, setError] = useState('');
 
-  const { token } = useAuth(); // com login, a agenda diz quais feiras a pessoa pode editar
+  const { sessionId } = useAuth(); // com login, a agenda diz quais feiras a pessoa pode editar
   const load = useCallback(async () => {
     try {
-      const [list, makerList, fairList] = await Promise.all([api('/produtos'), api('/produtoras'), api('/feiras', { token })]);
+      const [list, makerList, fairList] = await Promise.all([api('/produtos'), api('/produtoras'), api('/feiras')]);
       setProducts(list);
       setMakers(makerList);
       setFairs(fairList);
@@ -25,7 +25,7 @@ export function ProductsProvider({ children }) {
       setStatus((s) => (s === 'ready' ? s : 'error')); // se já tinha lista, mantém
       setError(err.message);
     }
-  }, [token]);
+  }, [sessionId]);
 
   useEffect(() => { load(); }, [load]);
 

@@ -6,6 +6,7 @@ import Doodle from '../components/Doodle';
 import { YarnPath } from '../components/Yarn';
 import Footer from '../components/Footer';
 import { useAuth } from '../context/AuthContext';
+import PasswordResets from '../components/PasswordResets';
 import { formatBRL } from '../data/products';
 import { api } from '../api';
 import './Perfil.css';
@@ -13,13 +14,13 @@ import './Produtora.css';
 import './Admin.css';
 
 /** Carrega uma rota da API com estado de carregando/erro. */
-function useApi(path, token) {
+function useApi(path, sessionId) {
   const [state, setState] = useState({ status: 'loading', data: null, error: '' });
   const load = useCallback(() => {
-    api(path, { token })
+    api(path)
       .then((data) => setState({ status: 'ready', data, error: '' }))
       .catch((err) => setState({ status: 'error', data: null, error: err.message }));
-  }, [path, token]);
+  }, [path, sessionId]);
   useEffect(() => { load(); }, [load]);
   return { ...state, reload: load, setData: (fn) => setState((s) => ({ ...s, data: fn(s.data) })) };
 }
@@ -35,12 +36,41 @@ function Loading({ state }) {
 }
 
 // ---------------- produtoras ----------------
+const ACCESS_LABEL = { ativa: 'Ativa', aguardando: 'Esperando o código', expirado: 'Código vencido' };
+
+function AccessStatus({ p }) {
+  return (
+    <>
+      <span className={p.acesso === 'ativa' ? '' : 'muted'}>{ACCESS_LABEL[p.acesso]}</span>
+      {p.acesso !== 'ativa' && (
+        <><br /><span className="muted small">{p.temConta ? 'Conta criada' : 'Ainda sem conta'}</span></>
+      )}
+    </>
+  );
+}
+
+/** O código aparece só agora: o servidor guarda apenas o hash dele. */
+function InviteCode({ invite, onClose }) {
+  return (
+    <div className="card invite-card" role="status">
+      <p className="kicker">Código de ativação · {invite.maker}</p>
+      <p className="invite-code">{invite.codigo}</p>
+      <p className="small">
+        Entregue este código a <b>{invite.email}</b> pessoalmente ou por telefone (não por e-mail).
+        Ela entra no site com esse e-mail e digita o código em <b>Perfil › Sou produtora</b>. Vale 14 dias e só uma vez.
+      </p>
+      <p className="muted small">Ele não aparece de novo. Se perder, gere um novo código.</p>
+      <button type="button" className="btn btn-ghost" onClick={onClose}>Já anotei</button>
+    </div>
+  );
+}
 function Produtoras() {
-  const { token } = useAuth();
-  const state = useApi('/admin/produtoras', token);
+  const { sessionId } = useAuth();
+  const state = useApi('/admin/produtoras', sessionId);
   const [form, setForm] = useState({ email: '', maker: '', fazEntrega: false, taxa: '', areaEntrega: '' });
   const [msg, setMsg] = useState({ error: '', ok: '' });
   const [busy, setBusy] = useState(false);
+  const [invite, setInvite] = useState(null); // { email, maker, codigo }: mostrado uma vez, para entregar à produtora
 
   if (state.status !== 'ready') return <Loading state={state} />;
   const { produtoras, nomes } = state.data;
@@ -50,14 +80,14 @@ function Produtoras() {
     setBusy(true);
     setMsg({ error: '', ok: '' });
     try {
-      await api('/admin/produtoras', {
-        method: 'POST', token,
+      const created = await api('/admin/produtoras', {
+        method: 'POST',
         body: {
           email: form.email, maker: form.maker, fazEntrega: form.fazEntrega,
           taxaEntrega: Number(String(form.taxa || '0').replace(',', '.')), areaEntrega: form.areaEntrega,
         },
       });
-      setMsg({ error: '', ok: `${form.email.trim().toLowerCase()} agora é de ${form.maker.trim()}. A pessoa entra (ou cria a conta) com esse e-mail.` });
+      setInvite(created);
       setForm({ email: '', maker: '', fazEntrega: false, taxa: '', areaEntrega: '' });
       state.reload();
     } catch (err) {
@@ -67,10 +97,21 @@ function Produtoras() {
     }
   };
 
-  const remove = async (email) => {
+  const newInvite = async (email) => {
     setMsg({ error: '', ok: '' });
     try {
-      await api(`/admin/produtoras/${encodeURIComponent(email)}`, { method: 'DELETE', token });
+      setInvite(await api(`/admin/produtoras/${encodeURIComponent(email)}/convite`, { method: 'POST' }));
+      state.reload();
+    } catch (err) {
+      setMsg({ error: err.message, ok: '' });
+    }
+  };
+
+  const remove = async (email) => {
+    setMsg({ error: '', ok: '' });
+    setInvite(null);
+    try {
+      await api(`/admin/produtoras/${encodeURIComponent(email)}`, { method: 'DELETE' });
       setMsg({ error: '', ok: `${email} não é mais produtora (a conta de cliente continua).` });
       state.reload();
     } catch (err) {
@@ -108,23 +149,24 @@ function Produtoras() {
             </div>
           </>
         )}
-        <p className="muted small wide">Os locais de retirada (casa, feiras, eventos) a própria produtora cadastra em “Entrega e retirada”.</p>
+        <p className="muted small wide">Os locais de retirada (casa, feiras, eventos) a própria produtora cadastra em “Perfil e entrega”.</p>
         <div className="data-actions">
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Salvando…' : 'Dar acesso'}</button>
         </div>
       </form>
       {msg.error && <p className="form-error" role="alert">{msg.error}</p>}
       {msg.ok && <p className="saved" role="status">{msg.ok}</p>}
+      {invite && <InviteCode invite={invite} onClose={() => setInvite(null)} />}
 
       <div className="card admin-table-wrap">
         <table className="admin-table">
-          <thead><tr><th>Produtora</th><th>E-mail</th><th>Conta</th><th>Entrega</th><th>Produtos</th><th><span className="sr-only">Ações</span></th></tr></thead>
+          <thead><tr><th>Produtora</th><th>E-mail</th><th>Acesso</th><th>Entrega</th><th>Produtos</th><th><span className="sr-only">Ações</span></th></tr></thead>
           <tbody>
             {produtoras.map((p) => (
               <tr key={p.email}>
                 <td><b>{p.maker}</b></td>
                 <td>{p.email}</td>
-                <td>{p.temConta ? 'Criada' : <span className="muted">Ainda não entrou</span>}</td>
+                <td><AccessStatus p={p} /></td>
                 <td>
                   {p.fazEntrega ? `Sim · ${p.taxaEntrega ? formatBRL(p.taxaEntrega) : 'grátis'}` : 'Não'}
                   <br /><span className="muted small">{p.locais} {p.locais === 1 ? 'local' : 'locais'} de retirada</span>
@@ -133,7 +175,12 @@ function Produtoras() {
                 <td>
                   {p.origem === 'env'
                     ? <span className="muted small" title="Definida no .env do servidor">fixa (.env)</span>
-                    : <button type="button" className="link-btn danger" onClick={() => remove(p.email)}>Tirar acesso</button>}
+                    : (
+                      <span className="admin-actions">
+                        {p.acesso !== 'ativa' && <button type="button" className="link-btn" onClick={() => newInvite(p.email)}>Novo código</button>}
+                        <button type="button" className="link-btn danger" onClick={() => remove(p.email)}>Tirar acesso</button>
+                      </span>
+                    )}
                 </td>
               </tr>
             ))}
@@ -149,8 +196,8 @@ const EMPTY_COUPON = { codigo: '', tipo: 'percentual', valor: '', minimo: '' };
 const num = (t) => Number(String(t).replace(',', '.'));
 
 function Cupons() {
-  const { token } = useAuth();
-  const state = useApi('/admin/cupons', token);
+  const { sessionId } = useAuth();
+  const state = useApi('/admin/cupons', sessionId);
   const [form, setForm] = useState(EMPTY_COUPON);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -164,7 +211,7 @@ function Cupons() {
     setError('');
     try {
       const c = await api('/admin/cupons', {
-        method: 'POST', token,
+        method: 'POST',
         body: { codigo: form.codigo, tipo: form.tipo, valor: num(form.valor), minimo: form.minimo === '' ? 0 : num(form.minimo) },
       });
       state.setData((list) => [...list, c]);
@@ -179,7 +226,7 @@ function Cupons() {
   const update = async (codigo, body) => {
     setError('');
     try {
-      const c = await api(`/admin/cupons/${encodeURIComponent(codigo)}`, { method: 'PUT', token, body });
+      const c = await api(`/admin/cupons/${encodeURIComponent(codigo)}`, { method: 'PUT', body });
       state.setData((list) => list.map((x) => (x.codigo === codigo ? c : x)));
     } catch (err) { setError(err.message); }
   };
@@ -187,7 +234,7 @@ function Cupons() {
   const remove = async (codigo) => {
     setError('');
     try {
-      await api(`/admin/cupons/${encodeURIComponent(codigo)}`, { method: 'DELETE', token });
+      await api(`/admin/cupons/${encodeURIComponent(codigo)}`, { method: 'DELETE' });
       state.setData((list) => list.filter((x) => x.codigo !== codigo));
     } catch (err) { setError(err.message); }
   };
@@ -275,7 +322,10 @@ function Atendimento() {
   );
 }
 
-const TABS = [['produtoras', 'Produtoras', Produtoras], ['cupons', 'Cupons', Cupons], ['atendimento', 'Atendimento', Atendimento]];
+const TABS = [
+  ['produtoras', 'Produtoras', Produtoras], ['cupons', 'Cupons', Cupons],
+  ['atendimento', 'Atendimento', Atendimento], ['senhas', 'Senhas', PasswordResets],
+];
 
 export default function Admin() {
   const { user } = useAuth();
@@ -302,7 +352,7 @@ export default function Admin() {
           <div className="greeting-text">
             <p className="kicker">Administração</p>
             <h1>Interlaços</h1>
-            <p className="muted">Quem vende na loja, cupons de desconto e atendimento.</p>
+            <p className="muted">Quem vende na loja, cupons de desconto, atendimento e recuperação de senha.</p>
           </div>
           <Doodle kind="yarn" size={100} className="greeting-cow" />
         </section>

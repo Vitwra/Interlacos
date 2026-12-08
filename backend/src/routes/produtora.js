@@ -1,94 +1,17 @@
-// Área da produtora: pedidos que têm produtos dela e o andamento de cada um.
+// Área da produtora (/api/produtora): pedidos com itens dela, perfil, produtos e vendas fora do site.
+// As regras ficam nos módulos de domínio (orders, products, makers); aqui só a parte HTTP.
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
-import { CATEGORIES, PRODUCT_KINDS, PRODUCT_COLORS } from '../data/seed.js';
-import express from 'express';
-import { toPublicProduct } from './produtos.js';
-import { MAX_PHOTO_BYTES, PHOTO_TYPES, sniffImage } from '../uploads.js';
+import { PRODUCT_COLORS } from '../data/seed.js';
+import { toPublicProduct, readProduct, DEFAULT_KIND } from '../products.js';
+import { rawPhoto, checkPhoto } from '../uploads.js';
 import { HttpError } from '../errors.js';
 import { requireAuth, requireMaker } from '../auth.js';
-import { STATUS, isStep, ensureMakerStatus, makerShares, paymentsOf, cancelMakerPart } from '../orders.js';
+import { STATUS, isStep, ensureMakerStatus, cancelMakerPart, toMakerOrder } from '../orders.js';
 import { reviewsOf, reviewSummary } from '../reviews.js';
 import { upcomingFairs, fairSnapshot, today } from '../fairs.js';
-import { makerProfile, publicMaker, readProfile } from '../makers.js';
+import { makerProfile, ownMaker, readProfile } from '../makers.js';
 
-/** O pedido como a produtora vê: só os itens dela e o contato de quem comprou. */
-function toMakerOrder(db, order, maker) {
-  ensureMakerStatus(order);
-  const items = order.items.filter((i) => i.maker === maker);
-  const customer = db.data.users.find((u) => u.id === order.userId);
-  const status = order.makerStatus[maker];
-  const share = makerShares(order)[maker];
-  const payment = paymentsOf(order)[maker];
-  return {
-    code: order.code,
-    createdAt: order.createdAt,
-    // como esta produtora entrega este pedido (pedidos antigos: o resumo geral)
-    recebimento: order.fulfillment?.[maker] ?? { tipo: order.delivery, taxa: 0 },
-    address: (order.fulfillment?.[maker]?.tipo ?? order.delivery) === 'entrega' ? order.address ?? null : null,
-    items,
-    subtotal: items.reduce((sum, i) => sum + i.price * i.qtd, 0),
-    desconto: share.desconto, // parte dela no cupom
-    taxaEntrega: share.entrega,
-    aReceber: share.valor,    // o que cobrar do cliente (itens − cupom + entrega)
-    cupom: order.coupon?.codigo ?? null,
-    pago: payment.pago,
-    pagoEm: payment.em,
-    status,
-    statusLabel: STATUS[status],
-    otherMakers: Object.keys(order.makerStatus).filter((m) => m !== maker),
-    customer: customer ? { name: customer.name, email: customer.email, phone: customer.phone } : null,
-    cancelado: order.makerCanceled?.[maker] ?? null,
-    avaliacao: order.reviews?.[maker] ?? null,
-  };
-}
-
-const DEFAULT_KIND = { bolsas: 'bag', roupas: 'scarf', itens: 'yarn', laticinios: 'cheese', quitandas: 'cookie', horti: 'carrot' };
-
-/**
- * Valida os campos do formulário de produto.
- * partial: na edição, só o que veio no corpo é conferido e trocado.
- */
-function readProduct(body = {}, { partial = false } = {}) {
-  const out = {};
-  const has = (field) => !partial || body[field] !== undefined;
-
-  if (has('name')) {
-    const name = typeof body.name === 'string' ? body.name.trim() : '';
-    if (name.length < 2 || name.length > 60) throw new HttpError(400, 'O nome precisa ter de 2 a 60 letras.');
-    out.name = name;
-  }
-  if (has('desc')) {
-    const desc = typeof body.desc === 'string' ? body.desc.trim() : '';
-    if (desc.length > 80) throw new HttpError(400, 'A descrição pode ter até 80 letras.');
-    out.desc = desc;
-  }
-  if (has('category')) {
-    if (!CATEGORIES.some((c) => c.id === body.category)) throw new HttpError(400, 'Escolha uma categoria.');
-    out.category = body.category;
-  }
-  if (has('price')) {
-    const price = Number(body.price);
-    if (!Number.isFinite(price) || price <= 0 || price > 10000) throw new HttpError(400, 'O preço precisa ser maior que zero (até R$ 10.000).');
-    out.price = Math.round(price * 100) / 100;
-  }
-  if (has('stock')) {
-    const stock = Number(body.stock);
-    if (!Number.isInteger(stock) || stock < 0 || stock > 9999) throw new HttpError(400, 'A quantidade reservada para o site precisa ser um número inteiro de 0 a 9999.');
-    out.stock = stock;
-  }
-  if (body.perishable !== undefined || !partial) out.perishable = body.perishable === true;
-  if (body.active !== undefined || !partial) out.active = body.active !== false;
-  if (body.kind !== undefined) {
-    if (!PRODUCT_KINDS.includes(body.kind)) throw new HttpError(400, 'Desenho inválido.');
-    out.kind = body.kind;
-  }
-  if (body.bg !== undefined) {
-    if (!PRODUCT_COLORS.includes(body.bg)) throw new HttpError(400, 'Cor inválida.');
-    out.bg = body.bg;
-  }
-  return out;
-}
 
 export default function produtoraRouter(db) {
   const router = Router();
@@ -129,7 +52,12 @@ export default function produtoraRouter(db) {
     if (status !== undefined && !isStep(status)) throw new HttpError(400, 'Andamento inválido.');
     if (pago !== undefined && typeof pago !== 'boolean') throw new HttpError(400, 'Pagamento inválido.');
 
-    ensureMakerStatus(order);
+    if (status !== undefined && status !== current) {
+      // anda uma etapa por vez; voltar uma etapa corrige um clique errado
+      if (Math.abs(status - current) !== 1) throw new HttpError(409, `O pedido está em "${STATUS[current]}": avance ou volte uma etapa por vez.`);
+      if (current === 4 && order.reviews?.[req.maker]) throw new HttpError(409, 'O cliente já avaliou esta entrega; ela não pode voltar de etapa.');
+      if (current === 4 && order.makerPaid?.[req.maker]?.pago) throw new HttpError(409, 'Desfaça o registro de pagamento antes de voltar a etapa.');
+    }
     if (status !== undefined) order.makerStatus[req.maker] = status;
     if (pago !== undefined) {
       order.makerPaid ??= {};
@@ -151,14 +79,32 @@ export default function produtoraRouter(db) {
   });
 
   // ---------- entrega e retirada ----------
-  router.get('/perfil', (req, res) => res.json(publicMaker(makerProfile(db, req.maker))));
+  router.get('/perfil', (req, res) => res.json(ownMaker(makerProfile(db, req.maker))));
+
+  // PUT /api/produtora/perfil/foto (corpo: a foto) · DELETE tira
+  router.put('/perfil/foto', rawPhoto(), (req, res) => {
+    const profile = makerProfile(db, req.maker);
+    const ext = checkPhoto(req);
+    const old = profile.foto;
+    profile.foto = db.photos.save('perfil', req.body, ext);
+    db.save();
+    db.photos.remove(old);
+    res.json(ownMaker(profile));
+  });
+  router.delete('/perfil/foto', (req, res) => {
+    const profile = makerProfile(db, req.maker);
+    db.photos.remove(profile.foto);
+    delete profile.foto;
+    db.save();
+    res.json(ownMaker(profile));
+  });
 
   // PUT /api/produtora/perfil { nota, fazEntrega, taxaEntrega, areaEntrega, pontos: [{ id?, tipo, nome, endereco, quando }] }
   router.put('/perfil', (req, res) => {
     const profile = makerProfile(db, req.maker);
     Object.assign(profile, readProfile(db, req.body, profile));
     db.save();
-    res.json(publicMaker(profile));
+    res.json(ownMaker(profile));
   });
 
   // ---------- produtos da produtora ----------
@@ -261,13 +207,10 @@ export default function produtoraRouter(db) {
   // PUT /api/produtora/produtos/:id/foto  (corpo: o arquivo, Content-Type image/jpeg|png|webp, até 2 MB)
   router.put(
     '/produtos/:id/foto',
-    express.raw({ type: () => true, limit: MAX_PHOTO_BYTES }),
+    rawPhoto(),
     (req, res) => {
       const product = findMine(req);
-      const type = (req.get('content-type') || '').split(';')[0].trim();
-      if (!PHOTO_TYPES.includes(type)) throw new HttpError(415, 'Envie a foto em JPG, PNG ou WebP.');
-      const ext = Buffer.isBuffer(req.body) ? sniffImage(req.body) : null;
-      if (!ext) throw new HttpError(400, 'Esse arquivo não parece uma imagem JPG, PNG ou WebP.');
+      const ext = checkPhoto(req);
 
       const old = product.photo;
       product.photo = db.photos.save(product.id, req.body, ext);

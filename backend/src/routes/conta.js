@@ -1,8 +1,10 @@
-// Favoritos e endereços do usuário logado.
+// Favoritos, endereços e ativação do acesso de produtora do usuário logado.
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../errors.js';
-import { requireAuth } from '../auth.js';
+import { requireAuth, publicUser } from '../auth.js';
+import { claimInvite } from '../makerAccounts.js';
+import { createLimiter } from '../limits.js';
 
 const MAX_ADDRESSES = 10;
 const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
@@ -34,6 +36,21 @@ function readAddress(body = {}) {
 export default function contaRouter(db) {
   const router = Router();
   const auth = requireAuth(db);
+  const inviteTries = createLimiter({ db, name: 'convite', max: 5, windowMs: 15 * 60 * 1000, message: 'Muitas tentativas de código. Espere 15 minutos.' });
+
+  // ---------- acesso de produtora ----------
+  // POST /api/conta/produtora { codigo } → a dona do e-mail ativa o acesso com o código que recebeu da equipe
+  router.post('/conta/produtora', auth, (req, res) => {
+    inviteTries.check(req.user.id);
+    try {
+      claimInvite(db, req.user, req.body?.codigo);
+    } catch (err) {
+      inviteTries.hit(req.user.id);
+      throw err;
+    }
+    db.save();
+    res.json(publicUser(db, req.user));
+  });
 
   // ---------- favoritos ----------
   router.get('/favoritos', auth, (req, res) => res.json(req.user.favorites ?? []));

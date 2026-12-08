@@ -35,7 +35,10 @@ npm run build    # gera a versão de produção em dist/
 - `src/data/products.js`: categorias (com as cores) e formatação de preço.
 - `src/context/ProductsContext.jsx`: carrega o catálogo da API.
 - `src/context/CartContext.jsx`: estado do carrinho (salvo no `localStorage`).
-- `src/context/AuthContext.jsx`: login, cadastro, sair e edição do perfil.
+- `src/context/AuthContext.jsx`: login, cadastro, sair e edição do perfil. A sessão fica num cookie
+  HttpOnly que o JavaScript não lê; ao abrir o site, o contexto pergunta a `/auth/eu` quem está logado.
+- `src/pages/Perfil.jsx`, `Carrinho.jsx` e `components/MakerProducts.jsx`: só a montagem da tela; as partes
+  ficam em `components/perfil/`, `components/carrinho/` e `components/produtora/`.
 - `src/api.js`: função `api()` usada para chamar o backend.
 
 ## Backend
@@ -45,5 +48,7 @@ da compra e área da produtora usam a API de `../backend`. Suba os dois
 (`npm run dev` em cada pasta); o Vite repassa `/api` para a porta 3001.
 Para outro endereço, defina `VITE_API_URL` (ex.: `https://minha-api.com/api`).
 
-O carrinho fica no navegador (`localStorage`) até virar pedido. A recuperação de senha
-por e-mail ainda não existe (o link leva à Ajuda).
+O carrinho fica no navegador (`localStorage`) até virar pedido. "Esqueci minha senha" funciona sem
+login: a equipe confirma a identidade por telefone e passa um código (veja `../backend/README.md`).
+Como a sessão vai em cookie, em produção o site e a API precisam estar no mesmo domínio (ou o
+endereço do site listado em `CORS_ORIGIN`).

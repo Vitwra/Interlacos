@@ -21,13 +21,13 @@ const when = (iso) =>
 
 /** Lista de chamados vinda da API. path: '/atendimentos' ou '/atendimentos?todos=1'. */
 export function useTickets(path = '/atendimentos') {
-  const { token } = useAuth();
+  const { sessionId } = useAuth();
   const [state, setState] = useState({ status: 'loading', list: [], error: '' });
   const load = useCallback(() => {
-    api(path, { token })
+    api(path)
       .then((list) => setState({ status: 'ready', list, error: '' }))
       .catch((err) => setState({ status: 'error', list: [], error: err.message }));
-  }, [path, token]);
+  }, [path, sessionId]);
   useEffect(() => { load(); }, [load]);
   return { ...state, reload: load };
 }
@@ -39,7 +39,6 @@ export function StatusChip({ status }) {
 
 /** Formulário para abrir um chamado. orders: pedidos de quem abre, para escolher (opcional). */
 export function TicketForm({ orders = [], initial = {}, onCreated, onCancel }) {
-  const { token } = useAuth();
   const [form, setForm] = useState({ tipo: 'duvida', assunto: '', mensagem: '', pedido: '', produtora: '', ...initial });
   const [state, setState] = useState({ busy: false, error: '' });
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value, ...(k === 'pedido' ? { produtora: '' } : {}) });
@@ -53,7 +52,7 @@ export function TicketForm({ orders = [], initial = {}, onCreated, onCancel }) {
       const body = { tipo: form.tipo, assunto: form.assunto, mensagem: form.mensagem };
       if (form.pedido) body.pedido = form.pedido;
       if (form.produtora) body.produtora = form.produtora;
-      const created = await api('/atendimentos', { method: 'POST', token, body });
+      const created = await api('/atendimentos', { method: 'POST', body });
       onCreated?.(created);
     } catch (err) {
       setState({ busy: false, error: err.message });
@@ -136,15 +135,15 @@ export function TicketList({ tickets, onOpen, empty = 'Nenhum chamado por aqui.'
 
 /** Conversa de um chamado, com resposta e mudança de andamento. */
 export function TicketThread({ code, onBack, onChanged }) {
-  const { token } = useAuth();
+  const { sessionId } = useAuth();
   const [ticket, setTicket] = useState(null);
   const [error, setError] = useState('');
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api(`/atendimentos/${code}`, { token }).then(setTicket).catch((err) => setError(err.message));
-  }, [code, token]);
+    api(`/atendimentos/${code}`).then(setTicket).catch((err) => setError(err.message));
+  }, [code, sessionId]);
 
   const run = async (fn) => {
     setBusy(true); setError('');
@@ -152,9 +151,9 @@ export function TicketThread({ code, onBack, onChanged }) {
   };
   const send = async (e) => {
     e.preventDefault();
-    if (await run(() => api(`/atendimentos/${code}/mensagens`, { method: 'POST', token, body: { texto: reply } }))) setReply('');
+    if (await run(() => api(`/atendimentos/${code}/mensagens`, { method: 'POST', body: { texto: reply } }))) setReply('');
   };
-  const setStatus = (status) => run(() => api(`/atendimentos/${code}`, { method: 'PATCH', token, body: { status } }));
+  const setStatus = (status) => run(() => api(`/atendimentos/${code}`, { method: 'PATCH', body: { status } }));
 
   if (!ticket) return error ? <p className="form-error" role="alert">{error}</p> : <p className="muted" role="status">Abrindo…</p>;
   const rel = ticket.relacao;

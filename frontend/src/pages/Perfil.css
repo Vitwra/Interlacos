@@ -113,6 +113,7 @@
 .pay-state { min-width: 64px; text-align: center; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--pink-bg); color: #7d2a3c; }
 .pay-state.is-paid { background: var(--sage); color: #2f4a2d; }
 .paid-chip { background: var(--sage); color: #2f4a2d; }
+.pay-box .muted { margin: 0; } /* a margem de ".order .muted" é para a data do pedido */
 .pay-receive { flex-basis: 100%; padding-left: 16px; }
 
 /* cancelar, avaliar e pedir ajuda por produtora */
@@ -121,7 +122,7 @@
 .maker-actions.is-open { display: block; padding-left: 0; margin-top: 6px; }
 .cancel-box { display: flex !important; flex-direction: column; gap: 8px; padding: 14px 16px !important; border-radius: 16px; background: var(--pink-bg); }
 .cancel-box label { font-weight: 700; font-size: 14px; }
-.delete-account { align-self: flex-start; }
+.delete-account, .maker-invite-link { align-self: flex-start; }
 .danger-zone { border: 2px solid var(--pink); }
 .danger-zone .wide { grid-column: 1 / -1; }
 .danger-zone h3 { font-size: 20px; margin-bottom: 4px; }

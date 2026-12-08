@@ -123,7 +123,8 @@ button { font: inherit; color: inherit; }
 .yarn-divider path { vector-effect: non-scaling-stroke; }
 
 /* ---------- ilustrações ---------- */
-.doodle * { stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.doodle * { stroke: var(--ink); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.doodle .fine { stroke-width: 1.2; opacity: .85; }
 .doodle .ns { stroke: none; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -189,3 +190,38 @@ button { font: inherit; color: inherit; }
 .nps-legend { display: flex; justify-content: space-between; max-width: 440px; margin-top: 4px; }
 .review-privacy { margin-top: 6px; font-size: 13px; padding: 8px 12px; border-radius: 12px; background: var(--butter); color: #5c4314; }
 .review-done { padding: 14px 16px; border-radius: 18px; background: #e6f0e4; }
+
+/* =========================================================
+   Fio no hover: botões, menu, abas e filtros ganham a mesma
+   moldura de lã dos cards de produto (linha + pontos torcidos).
+   ========================================================= */
+:is(.btn, .site-nav a, .chip-btn, .menu-item, .icon-btn, .avatar, .nps-btn) { position: relative; }
+:is(.btn, .site-nav a, .chip-btn, .menu-item, .icon-btn, .avatar, .nps-btn)::after {
+  content: ''; position: absolute; inset: -7px; border-radius: 999px; pointer-events: none;
+  border: 5px solid var(--yarn, var(--yarn-sage));
+  outline: 2px dashed var(--yarn-d, var(--yarn-sage-d)); outline-offset: -3.5px;
+  opacity: 0; transform: scale(.94); transition: opacity .18s ease, transform .18s ease;
+}
+.menu-item::after { border-radius: 24px; }
+:is(.btn, .site-nav a, .chip-btn, .menu-item, .icon-btn, .avatar, .nps-btn):is(:hover, :focus-visible):not(:disabled)::after {
+  opacity: 1; transform: none;
+}
+/* cada link do menu com uma cor de fio */
+.site-nav a:nth-child(4n+1) { --yarn: var(--yarn-pink); --yarn-d: var(--yarn-pink-d); }
+.site-nav a:nth-child(4n+2) { --yarn: var(--yarn-lilac); --yarn-d: var(--yarn-lilac-d); }
+.site-nav a:nth-child(4n+3) { --yarn: var(--yarn-sage); --yarn-d: var(--yarn-sage-d); }
+.site-nav a:nth-child(4n+4) { --yarn: var(--yarn-butter); --yarn-d: var(--yarn-butter-d); }
+.btn-accent, .btn-danger { --yarn: var(--yarn-pink); --yarn-d: var(--yarn-pink-d); }
+.btn-ghost, .btn-soft { --yarn: var(--yarn-lilac); --yarn-d: var(--yarn-lilac-d); }
+@media (forced-colors: active) { :is(.btn, .site-nav a, .chip-btn, .menu-item, .icon-btn, .avatar, .nps-btn)::after { border-color: Highlight; } }
+.nps-btn::after { border-radius: 16px; }
+
+/* foto na avaliação */
+.review-photo { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.review-photo legend { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+.review-photo .photo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.review-photo-thumb { width: 96px; height: 96px; object-fit: cover; border-radius: 18px; box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--line); }
+.review-photo-mini { display: inline-block; width: 32px; height: 32px; object-fit: cover; border-radius: 8px; vertical-align: middle; margin: 0 6px; }
+.review-photo-link { display: inline-flex; align-items: center; gap: 12px; margin-top: 10px; color: var(--ink); text-decoration: none; }
+.review-mine { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.photo-pick { cursor: pointer; }

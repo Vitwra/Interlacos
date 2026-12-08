@@ -95,3 +95,34 @@ export function toCustomerOrder(order) {
     pago: ativas.length > 0 && ativas.every(([, p]) => p.pago),
   };
 }
+
+/** O pedido como a produtora vê: só os itens dela e o contato de quem comprou. */
+export function toMakerOrder(db, order, maker) {
+  ensureMakerStatus(order);
+  const items = order.items.filter((i) => i.maker === maker);
+  const customer = db.data.users.find((u) => u.id === order.userId);
+  const status = order.makerStatus[maker];
+  const share = makerShares(order)[maker];
+  const payment = paymentsOf(order)[maker];
+  return {
+    code: order.code,
+    createdAt: order.createdAt,
+    // como esta produtora entrega este pedido (pedidos antigos: o resumo geral)
+    recebimento: order.fulfillment?.[maker] ?? { tipo: order.delivery, taxa: 0 },
+    address: (order.fulfillment?.[maker]?.tipo ?? order.delivery) === 'entrega' ? order.address ?? null : null,
+    items,
+    subtotal: items.reduce((sum, i) => sum + i.price * i.qtd, 0),
+    desconto: share.desconto, // parte dela no cupom
+    taxaEntrega: share.entrega,
+    aReceber: share.valor,    // o que cobrar do cliente (itens − cupom + entrega)
+    cupom: order.coupon?.codigo ?? null,
+    pago: payment.pago,
+    pagoEm: payment.em,
+    status,
+    statusLabel: STATUS[status],
+    otherMakers: Object.keys(order.makerStatus).filter((m) => m !== maker),
+    customer: customer ? { name: customer.name, email: customer.email, phone: customer.phone } : null,
+    cancelado: order.makerCanceled?.[maker] ?? null,
+    avaliacao: order.reviews?.[maker] ?? null,
+  };
+}

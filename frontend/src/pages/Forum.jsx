@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import Doodle from '../components/Doodle';
-import LoadState from '../components/LoadState';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../context/ProductsContext';
 import { api } from '../api';
@@ -31,7 +30,6 @@ function Author({ autor, date }) {
 }
 
 function NewTopic({ categories, initial, onCreated, onCancel }) {
-  const { token } = useAuth();
   const { makers } = useProducts();
   const [form, setForm] = useState({ titulo: '', corpo: '', categoria: 'duvidas', produtora: '', ...initial });
   const [state, setState] = useState({ busy: false, error: '' });
@@ -41,7 +39,7 @@ function NewTopic({ categories, initial, onCreated, onCancel }) {
     e.preventDefault();
     setState({ busy: true, error: '' });
     try {
-      onCreated(await api('/forum/topicos', { method: 'POST', token, body: { ...form, produtora: form.produtora || undefined } }));
+      onCreated(await api('/forum/topicos', { method: 'POST', body: { ...form, produtora: form.produtora || undefined } }));
     } catch (err) { setState({ busy: false, error: err.message }); }
   };
 
@@ -76,7 +74,7 @@ function NewTopic({ categories, initial, onCreated, onCancel }) {
 }
 
 function TopicList() {
-  const { user, token } = useAuth();
+  const { user, sessionId } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [categories, setCategories] = useState([]);
@@ -84,17 +82,18 @@ function TopicList() {
   const [q, setQ] = useState('');
   const categoria = params.get('categoria') ?? '';
   const creating = params.get('novo') === '1';
+  const produtora = creating ? '' : params.get('produtora') ?? ''; // ?produtora= filtra (sem criar tópico)
 
   useEffect(() => { api('/forum/categorias').then(setCategories).catch(() => {}); }, []);
   useEffect(() => {
-    const query = new URLSearchParams({ ...(categoria ? { categoria } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
+    const query = new URLSearchParams({ ...(categoria ? { categoria } : {}), ...(produtora ? { produtora } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
     const t = setTimeout(() => {
-      api(`/forum/topicos?${query}`, { token })
+      api(`/forum/topicos?${query}`)
         .then((list) => setState({ status: 'ready', list, error: '' }))
         .catch((err) => setState({ status: 'error', list: [], error: err.message }));
     }, 250);
     return () => clearTimeout(t);
-  }, [categoria, q, token]);
+  }, [categoria, produtora, q, sessionId]);
 
   const setParam = (k, v) => { const next = new URLSearchParams(params); if (v) next.set(k, v); else next.delete(k); setParams(next, { replace: true }); };
 
@@ -115,6 +114,9 @@ function TopicList() {
             onCancel={() => setParam('novo', '')} onCreated={(t) => navigate(`/forum/${t.id}`)} />
         : <div className="card order-empty"><p>Entre para publicar no fórum.</p><Link to="/login" className="btn btn-primary">Entrar</Link></div>)}
 
+      {produtora && (
+        <p className="muted forum-filter">Conversas sobre <b>{produtora}</b> · <button type="button" className="link-btn" onClick={() => setParam('produtora', '')}>ver todas</button></p>
+      )}
       <div className="forum-tools">
         <div className="maker-filters" role="tablist" aria-label="Assuntos">
           <button type="button" role="tab" aria-selected={!categoria} className={`chip-btn${!categoria ? ' is-active' : ''}`} onClick={() => setParam('categoria', '')}>Todos</button>
@@ -129,7 +131,7 @@ function TopicList() {
         </div>
       </div>
 
-      {state.status === 'loading' ? <LoadState /> : state.status === 'error' ? <p className="form-error" role="alert">{state.error}</p> : state.list.length === 0 ? (
+      {state.status === 'loading' ? <p className="load-state" role="status">Buscando as conversas…</p> : state.status === 'error' ? <p className="form-error" role="alert">{state.error}</p> : state.list.length === 0 ? (
         <div className="card order-empty"><p className="empty-title">Nada por aqui ainda</p><p className="muted">Que tal começar a conversa?</p></div>
       ) : (
         <ul className="ticket-list">
@@ -152,7 +154,7 @@ function TopicList() {
 }
 
 function Topic({ id }) {
-  const { user, token } = useAuth();
+  const { user, sessionId } = useAuth();
   const navigate = useNavigate();
   const [topic, setTopic] = useState(null);
   const [error, setError] = useState('');
@@ -160,8 +162,8 @@ function Topic({ id }) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    api(`/forum/topicos/${id}`, { token }).then(setTopic).catch((err) => setError(err.message));
-  }, [id, token]);
+    api(`/forum/topicos/${id}`).then(setTopic).catch((err) => setError(err.message));
+  }, [id, sessionId]);
   useEffect(() => { load(); }, [load]);
 
   const act = async (fn) => {
@@ -170,10 +172,10 @@ function Topic({ id }) {
   };
   const comment = (e) => {
     e.preventDefault();
-    act(async () => { await api(`/forum/topicos/${id}/comentarios`, { method: 'POST', token, body: { corpo: text } }); setText(''); load(); });
+    act(async () => { await api(`/forum/topicos/${id}/comentarios`, { method: 'POST', body: { corpo: text } }); setText(''); load(); });
   };
 
-  if (!topic) return error ? <div className="card order-empty"><p role="alert">{error}</p><Link to="/forum">Voltar ao fórum</Link></div> : <LoadState />;
+  if (!topic) return error ? <div className="card order-empty"><p role="alert">{error}</p><Link to="/forum">Voltar ao fórum</Link></div> : <p className="load-state" role="status">Abrindo a conversa…</p>;
 
   return (
     <article className="topic">
@@ -185,7 +187,7 @@ function Topic({ id }) {
         <p className="topic-body">{topic.corpo}</p>
         {topic.podeRemover && (
           <button type="button" className="link-btn danger" disabled={busy}
-            onClick={() => act(async () => { await api(`/forum/topicos/${id}`, { method: 'DELETE', token }); navigate('/forum'); })}>
+            onClick={() => act(async () => { await api(`/forum/topicos/${id}`, { method: 'DELETE' }); navigate('/forum'); })}>
             {user?.admin ? 'Remover tópico (moderação)' : 'Apagar meu tópico'}
           </button>
         )}
@@ -201,7 +203,7 @@ function Topic({ id }) {
                 <p className="topic-body">{c.corpo}</p>
                 {c.podeRemover && (
                   <button type="button" className="link-btn danger" disabled={busy}
-                    onClick={() => act(async () => { await api(`/forum/topicos/${id}/comentarios/${c.id}`, { method: 'DELETE', token }); load(); })}>
+                    onClick={() => act(async () => { await api(`/forum/topicos/${id}/comentarios/${c.id}`, { method: 'DELETE' }); load(); })}>
                     Remover
                   </button>
                 )}

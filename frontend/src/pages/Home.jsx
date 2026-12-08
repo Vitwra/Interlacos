@@ -65,6 +65,8 @@ function HeroScene() {
 export default function Home() {
   const { getProduct } = useProducts();
   const [posts, setPosts] = useState([]);
+  const [impacto, setImpacto] = useState(null);
+  useEffect(() => { api('/impacto').then(setImpacto).catch(() => setImpacto(null)); }, []);
   useEffect(() => { api('/forum/topicos').then((list) => setPosts(list.slice(0, 3))).catch(() => setPosts([])); }, []);
   const featured = FEATURED_IDS.map(getProduct).filter(Boolean);
   return (
@@ -108,6 +110,15 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      {impacto && (
+        <section className="container home-impact" aria-label="Impacto na comunidade">
+          <div className="home-impact-stat"><b>{formatBRL(impacto.economia.valorProdutoras)}</b><span>pagos direto às produtoras, sem comissão</span></div>
+          <div className="home-impact-stat"><b>{impacto.alcance.produtorasAtivas}</b><span>produtoras da região vendendo</span></div>
+          <div className="home-impact-stat"><b>{impacto.recebimento.feira + impacto.recebimento.retirada}</b><span>encomendas retiradas em feiras e na casa de quem produz</span></div>
+          <Link to="/impacto" className="btn btn-ghost">Ver o impacto na comunidade →</Link>
+        </section>
+      )}
 
       <YarnDivider color="sage" variant={1} />
 

@@ -9,7 +9,11 @@ import { useCart } from '../context/CartContext';
 import { CATEGORIES, normalize } from '../data/products';
 import { useProducts } from '../context/ProductsContext';
 import LoadState from '../components/LoadState';
+import MakerProfile from '../components/MakerProfile';
 import './Catalogo.css';
+
+// cor do fio que marca a aba atual: uma para cada categoria
+const TAB_COLORS = ['pink', 'lilac', 'sage', 'butter'];
 
 export default function Catalogo() {
   const { count } = useCart();
@@ -31,6 +35,12 @@ export default function Catalogo() {
         (!q || normalize(`${p.name} ${p.desc} ${p.maker}`).includes(q)))
       .sort((a, b) => (a.stock === 0) - (b.stock === 0)); // esgotados no fim, sem mudar a ordem dos outros
   }, [products, category, query, maker]);
+
+  // contagem das abas: só os produtos da produtora escolhida (e da busca), como a lista
+  const pool = useMemo(() => {
+    const q = normalize(query.trim());
+    return products.filter((p) => (!maker || p.maker === maker) && (!q || normalize(`${p.name} ${p.desc} ${p.maker}`).includes(q)));
+  }, [products, query, maker]);
 
   const pick = (id) => setParams({ ...(id === 'todos' ? {} : { categoria: id }), ...(maker ? { produtora: maker } : {}) });
 
@@ -66,11 +76,12 @@ export default function Catalogo() {
             Ver produtos de todas as produtoras
           </button>
         )}
+        {maker && <MakerProfile name={maker} />}
 
         <div className="tabs" role="tablist" aria-label="Categorias">
-          {CATEGORIES.map((c) => {
+          {CATEGORIES.map((c, i) => {
             const active = c.id === category;
-            const n = c.id === 'todos' ? products.length : products.filter((p) => p.category === c.id).length;
+            const n = c.id === 'todos' ? pool.length : pool.filter((p) => p.category === c.id).length;
             return (
               <button
                 key={c.id}
@@ -81,7 +92,7 @@ export default function Catalogo() {
                 onClick={() => pick(c.id)}
               >
                 {c.label} <span className="tab-count">{n}</span>
-                {active && <YarnUnderline color="pink" />}
+                {active && <YarnUnderline color={TAB_COLORS[i % TAB_COLORS.length]} />}
               </button>
             );
           })}

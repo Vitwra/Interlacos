@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { resizeImage } from '../resizeImage';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
 import { api } from '../api';
 
 export const ASPECTS = [
@@ -40,18 +40,44 @@ export function Stars({ value }) {
  * O recado (conselho) é enviado só para a produtora; a nota média é pública.
  */
 export default function ReviewForm({ order, maker, current, onSaved, onCancel }) {
-  const { token } = useAuth();
   const [form, setForm] = useState(current ?? { nota: 0, aspectos: { produto: 0, descricao: 0, atendimento: 0, recebimento: 0 }, recomenda: null, conselho: '' });
   const [state, setState] = useState({ busy: false, error: '', done: false });
+  // foto opcional do que chegou: { file, url } nova; removePhoto: tirar a atual ao salvar
+  const [photo, setPhoto] = useState(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const shownPhoto = photo?.url ?? (removePhoto ? null : current?.foto ?? null);
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
   const firstName = maker.split(' ')[0];
+
+  const pickPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoBusy(true);
+    setState((s) => ({ ...s, error: '' }));
+    try {
+      const blob = await resizeImage(file); // menor e sem a localização da câmera
+      setPhoto({ file: blob, url: URL.createObjectURL(blob) });
+      setRemovePhoto(false);
+    } catch (err) {
+      setState((s) => ({ ...s, error: err.message }));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     setState({ busy: true, error: '', done: false });
     try {
-      const updated = await api(`/pedidos/${encodeURIComponent(order.code)}/avaliacao`, {
-        method: 'PUT', token, body: { produtora: maker, ...form, conselho: form.conselho.trim() },
+      const code = encodeURIComponent(order.code);
+      let updated = await api(`/pedidos/${code}/avaliacao`, {
+        method: 'PUT', body: { produtora: maker, ...form, conselho: form.conselho.trim() },
       });
+      const fotoUrl = `/pedidos/${code}/avaliacao/foto?produtora=${encodeURIComponent(maker)}`;
+      if (photo) updated = await api(fotoUrl, { method: 'PUT', body: photo.file });
+      else if (removePhoto) updated = await api(fotoUrl, { method: 'DELETE' });
       setState({ busy: false, error: '', done: true });
       onSaved(updated);
     } catch (err) {
@@ -106,9 +132,24 @@ export default function ReviewForm({ order, maker, current, onSaved, onCancel })
         </p>
       </div>
 
+      <fieldset className="review-photo">
+        <legend>Foto do que chegou <span className="muted small">(opcional)</span></legend>
+        <div className="photo-row">
+          {shownPhoto && <img src={shownPhoto} alt="Sua foto do produto" className="review-photo-thumb" />}
+          <label className={`btn btn-soft photo-pick${photoBusy ? ' is-busy' : ''}`}>
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/*" onChange={pickPhoto} className="sr-only" disabled={photoBusy} />
+            {photoBusy ? 'Preparando…' : shownPhoto ? 'Trocar foto' : 'Adicionar foto'}
+          </label>
+          {shownPhoto && (
+            <button type="button" className="link-btn danger" onClick={() => { setPhoto(null); setRemovePhoto(!!current?.foto); }}>Remover foto</button>
+          )}
+        </div>
+        <p className="muted small">A foto vai junto com a avaliação para {firstName}. A localização da câmera é apagada antes do envio.</p>
+      </fieldset>
+
       {state.error && <p className="form-error" role="alert">{state.error}</p>}
       <div className="data-actions">
-        <button type="submit" className="btn btn-primary" disabled={state.busy}>{state.busy ? 'Enviando…' : current ? 'Salvar avaliação' : 'Enviar avaliação'}</button>
+        <button type="submit" className="btn btn-primary" disabled={state.busy || photoBusy}>{state.busy ? 'Enviando…' : current ? 'Salvar avaliação' : 'Enviar avaliação'}</button>
         <button type="button" className="btn btn-ghost" onClick={onCancel}>Agora não</button>
       </div>
       <p className="muted small">Prefere debater com a comunidade? <Link to={`/forum?novo=1&categoria=experiencias&produtora=${encodeURIComponent(maker)}`}>Abrir no fórum</Link>.</p>

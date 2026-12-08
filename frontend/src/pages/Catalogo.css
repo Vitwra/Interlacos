@@ -27,3 +27,15 @@
   .tabs { gap: 0 14px; padding-inline: 14px; }
   .tab { font-size: 18px; }
 }
+
+/* página pública da produtora (catálogo filtrado) */
+.maker-profile { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin-top: 18px; }
+.maker-profile-photo { width: 120px; height: 120px; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 5px var(--surface), 0 0 0 8px var(--yarn-sage); }
+.maker-profile-photo.is-empty { display: grid; place-items: center; background: var(--lilac-bg); }
+.maker-profile-body { flex: 1 1 320px; display: flex; flex-direction: column; gap: 8px; }
+.maker-profile-body h2 { font-size: 28px; }
+.maker-profile-bio { max-width: 70ch; }
+.maker-profile-where { margin: 0; padding-left: 18px; font-size: 14px; color: var(--ink-soft); display: flex; flex-direction: column; gap: 2px; }
+.maker-profile-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.maker-link { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; }
+.maker-link:hover { color: var(--wine); }

@@ -1,0 +1,13 @@
+# fora da imagem: dependências locais, builds, dados e segredos
+**/node_modules
+**/dist
+**/.vite
+**/*.log
+.git
+.github
+backend/data
+backend/test
+backend/scripts
+**/.env
+**/.env.*
+!**/.env.example

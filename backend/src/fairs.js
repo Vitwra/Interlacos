@@ -1,6 +1,7 @@
 // Feiras e eventos: datas em que produtoras vendem e entregam encomendas.
 import { HttpError } from './errors.js';
 import { isoDate } from './data/seed.js';
+import { readText } from './validate.js';
 
 export const FAIR_TYPES = ['feira', 'evento', 'encontro'];
 export const today = () => isoDate(new Date());
@@ -13,6 +14,10 @@ export function upcomingFairs(db, { includePast = false } = {}) {
     .sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio));
 }
 
+export const MIN_NOTICE_HOURS = 24;
+/** A feira começa daqui a pelo menos 24 h? (dá tempo de a produtora preparar a encomenda) */
+export const acceptsOrders = (fair, now = Date.now()) => new Date(`${fair.data}T${fair.inicio}:00`).getTime() - now >= MIN_NOTICE_HOURS * 3600e3;
+
 /** Próximas feiras de que uma produtora participa. */
 export const fairsOf = (db, maker) => upcomingFairs(db).filter((f) => f.produtoras.includes(maker));
 
@@ -21,16 +26,16 @@ export const fairSnapshot = ({ id, nome, tipo, endereco, data, inicio, fim }) =>
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+function readFairType(tipo) {
+  if (!FAIR_TYPES.includes(tipo)) throw new HttpError(400, 'Escolha feira, evento ou encontro.');
+  return tipo;
+}
+
 export function readFair(body = {}, { isNew }) {
-  const text = (field, label, min, max) => {
-    const v = typeof body[field] === 'string' ? body[field].trim() : '';
-    if (v.length < min) throw new HttpError(400, `Preencha ${label}.`);
-    if (v.length > max) throw new HttpError(400, `${label[0].toUpperCase()}${label.slice(1)} pode ter até ${max} letras.`);
-    return v;
-  };
+  const text = (field, label, min, max) => readText(body[field], label, { min, max });
   const out = {
     nome: text('nome', 'o nome', 3, 60),
-    tipo: FAIR_TYPES.includes(body.tipo) ? body.tipo : (() => { throw new HttpError(400, 'Escolha feira, evento ou encontro.'); })(),
+    tipo: readFairType(body.tipo),
     endereco: text('endereco', 'o endereço', 3, 120),
     descricao: text('descricao', 'a descrição', 0, 200),
   };

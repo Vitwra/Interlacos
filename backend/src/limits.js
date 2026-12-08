@@ -1,34 +1,51 @@
-// Limite simples de tentativas (em memória). Protege login e formulários contra abuso.
+// Limite de tentativas. Protege login, cadastro, códigos e formulários contra abuso.
+import { createHash } from 'node:crypto';
 import { HttpError } from './errors.js';
 
-export function createLimiter({ max, windowMs, message }) {
-  const hits = new Map(); // chave → horários das tentativas
+/**
+ * @param {{ max: number, windowMs: number, message: string, maxKeys?: number, db?: object, name?: string }} options
+ *   maxKeys: quantas chaves guardar no máximo. Um ataque com milhares de e-mails ou IPs
+ *     diferentes não consegue encher a memória: as usadas há mais tempo saem primeiro.
+ *   db + name: grava as tentativas no banco (db.data.limits[name]). Assim reiniciar o servidor
+ *     não zera o limite, e quem está chutando senha continua bloqueado. As chaves (e-mail, IP) vão
+ *     só como hash, e tentativas vencidas são apagadas ao gravar: o banco não guarda dado pessoal à toa.
+ */
+export function createLimiter({ max, windowMs, message, maxKeys = 10_000, db = null, name = null }) {
+  const persistent = !!(db && name);
+  const keyOf = (key) => (persistent ? createHash('sha256').update(`${name}:${key}`).digest('hex').slice(0, 32) : String(key));
+  const saved = persistent ? (db.data.limits ??= {})[name] ?? {} : {};
+  // chave → horários das tentativas (o Map mantém a ordem); vencidas ficam de fora já ao carregar
+  const hits = new Map(Object.entries(saved).map(([k, list]) => [k, list.filter((t) => Date.now() - t < windowMs)]).filter(([, list]) => list.length));
+
+  const persist = () => {
+    if (!persistent) return;
+    const now = Date.now();
+    const live = [...hits].map(([k, list]) => [k, list.filter((t) => now - t < windowMs)]).filter(([, list]) => list.length);
+    db.data.limits[name] = Object.fromEntries(live);
+    db.save();
+  };
 
   const recent = (key) => {
     const now = Date.now();
     const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
-    hits.set(key, list);
+    hits.delete(key); // reinsere no fim: as chaves usadas há mais tempo ficam no começo
+    if (list.length) hits.set(key, list);
     return list;
   };
 
   return {
     /** Lança 429 se a chave já passou do limite. */
     check(key) {
-      if (recent(key).length >= max) throw new HttpError(429, message);
+      if (recent(keyOf(key)).length >= max) throw new HttpError(429, message);
     },
-    hit(key) { recent(key).push(Date.now()); },
-    reset(key) { hits.delete(key); },
+    hit(key) {
+      const k = keyOf(key);
+      hits.set(k, [...recent(k), Date.now()]);
+      if (hits.size > maxKeys) hits.delete(hits.keys().next().value);
+      persist();
+    },
+    reset(key) {
+      if (hits.delete(keyOf(key))) persist();
+    },
   };
 }
-
-/** Nome mostrado em público: "Ana T." (produtora aparece com o nome da produção). */
-export function displayName(db, user) {
-  if (!user) return 'Conta excluída';
-  if (db.isAdmin(user.email)) return 'Equipe Interlaços';
-  const maker = db.makerOf(user.email);
-  if (maker) return maker;
-  const [first, ...rest] = user.name.trim().split(/\s+/);
-  return rest.length ? `${first} ${rest.at(-1)[0]}.` : first;
-}
-
-export const roleOf = (db, user) => (!user ? 'cliente' : db.isAdmin(user.email) ? 'equipe' : db.makerOf(user.email) ? 'produtora' : 'cliente');

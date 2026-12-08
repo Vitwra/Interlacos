@@ -12,6 +12,8 @@ import Feiras from './pages/Feiras';
 import Ajuda from './pages/Ajuda';
 import Forum from './pages/Forum';
 import Termos from './pages/Termos';
+import Impacto from './pages/Impacto';
+import SideDoodles from './components/SideDoodles';
 
 /** Ao trocar de página, volta ao topo, ou rola até a âncora (#sobre, #contato…). */
 function ScrollManager() {
@@ -30,6 +32,7 @@ export default function App() {
   return (
     <>
       <ScrollManager />
+      <SideDoodles />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
@@ -39,6 +42,7 @@ export default function App() {
         <Route path="/forum" element={<Forum />} />
         <Route path="/forum/:id" element={<Forum />} />
         <Route path="/termos" element={<Termos />} />
+        <Route path="/impacto" element={<Impacto />} />
         <Route path="/carrinho" element={<Carrinho />} />
         <Route path="/perfil" element={<RequireAuth><Perfil /></RequireAuth>} />
         <Route path="/produtora" element={<RequireAuth><Produtora /></RequireAuth>} />

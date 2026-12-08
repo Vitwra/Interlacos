@@ -17,13 +17,13 @@ const FAQ = {
     ['O produto veio com problema. E agora?', 'Abra uma reclamação aqui embaixo e escolha o pedido. A produtora daquele pedido vê a conversa e pode responder, e a equipe acompanha.'],
     ['Como avalio uma compra?', 'Quando a produtora marcar como entregue, aparece "Avaliar" em Meus pedidos. A nota média dela fica pública; o recado que você escrever vai só para ela.'],
     ['Tenho cupom de desconto. Onde uso?', 'No carrinho, no campo "Cupom". O desconto é dividido entre as produtoras do pedido.'],
-    ['Esqueci minha senha.', 'A recuperação por e-mail ainda não existe neste protótipo. Se você ainda estiver com a conta aberta em outro aparelho, abra um chamado; senão, procure a equipe nos encontros.'],
+    ['Esqueci minha senha.', 'Na tela de entrar, toque em “Esqueci minha senha” (não precisa estar logada). A equipe liga para o telefone da sua conta, confirma que é você e passa um código; com ele você escolhe a senha nova.'],
     ['Como excluo minha conta?', 'Em Meu perfil → Dados da conta. Seus dados pessoais são apagados; os pedidos ficam no histórico das produtoras sem seu nome. Veja os termos e a política de privacidade.'],
   ],
   produtoras: [
     ['Como começo a vender?', 'Abra um chamado do tipo sugestão contando o que você produz. A equipe libera o acesso de produtora para o seu e-mail.'],
     ['Como cadastro meus produtos?', 'Na Área da produtora → Meus produtos: nome, preço, estoque, categoria e uma foto. Dá para pausar um produto sem apagar.'],
-    ['Como digo onde o cliente busca?', 'Na aba "Entrega e retirada": seus locais fixos (sua casa ou outro ponto), se você faz entrega e por quanto, e as feiras em que vai estar.'],
+    ['Como digo onde o cliente busca?', 'Na aba "Perfil e entrega": seus locais fixos (sua casa ou outro ponto), se você faz entrega e por quanto, e as feiras em que vai estar.'],
     ['Não consigo atender um pedido.', 'No pedido, use "Recusar" (ou "Cancelar", se já começou) e explique o motivo: o cliente vê e o estoque volta. Se você já marcou o pagamento, devolva o valor e desfaça antes.'],
     ['Onde vejo as avaliações?', 'Na aba "Avaliações": média, notas por aspecto, índice de recomendação e os recados dos clientes, que só você vê.'],
     ['Recebi uma reclamação.', 'Ela aparece na aba "Atendimento" da sua área. Responda por lá: o cliente e a equipe acompanham a mesma conversa.'],
@@ -31,21 +31,21 @@ const FAQ = {
 };
 
 export default function Ajuda() {
-  const { user, token } = useAuth();
+  const { user, sessionId } = useAuth();
   const [params] = useSearchParams();
   const [group, setGroup] = useState(user?.role === 'produtora' ? 'produtoras' : 'clientes');
   const [orders, setOrders] = useState([]);
 
   // pedidos para ligar ao chamado: os que a pessoa fez e, se for produtora, os que recebeu
   useEffect(() => {
-    if (!token) return;
-    const calls = [api('/pedidos', { token })];
-    if (user?.role === 'produtora') calls.push(api('/produtora/pedidos', { token }));
+    if (!sessionId) return;
+    const calls = [api('/pedidos')];
+    if (user?.role === 'produtora') calls.push(api('/produtora/pedidos'));
     Promise.all(calls).then((lists) => {
       const seen = new Set();
       setOrders(lists.flat().filter((o) => !seen.has(o.code) && seen.add(o.code)));
     }).catch(() => setOrders([]));
-  }, [token, user?.role]);
+  }, [sessionId, user?.role]);
 
   const pedido = params.get('pedido');
   const initialForm = pedido
