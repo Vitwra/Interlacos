@@ -14,6 +14,7 @@ import Forum from './pages/Forum';
 import Termos from './pages/Termos';
 import Impacto from './pages/Impacto';
 import SideDoodles from './components/SideDoodles';
+import DemoBanner from './components/DemoBanner';
 
 /** Ao trocar de página, volta ao topo, ou rola até a âncora (#sobre, #contato…). */
 function ScrollManager() {
@@ -32,6 +33,7 @@ export default function App() {
   return (
     <>
       <ScrollManager />
+      {import.meta.env.VITE_DEMO === '1' && <DemoBanner />}
       <SideDoodles />
       <Routes>
         <Route path="/" element={<Home />} />

@@ -4,3 +4,5 @@ dist/
 .env
 *.log
 backend/data/
+# dados de demonstração gerados para o GitHub Pages (npm run demo no CI)
+frontend/public/demo-db.json

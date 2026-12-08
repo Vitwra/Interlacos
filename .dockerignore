@@ -11,3 +11,4 @@ backend/scripts
 **/.env
 **/.env.*
 !**/.env.example
+frontend/public/demo-db.json

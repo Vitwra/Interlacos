@@ -45,6 +45,7 @@ export function createApp({ dbFile = null, corsOrigin = 'http://localhost:5173',
   db.isAdmin = (email) => adminSet.has(email);
   db.allowedOrigins = corsOrigin.split(',').map((s) => s.trim()); // o site (para o cookie de sessão)
   const app = express();
+  app.locals.db = db; // acesso ao banco para a demonstração no navegador (frontend/src/demo)
   app.disable('x-powered-by'); // não conta para quem ataca qual servidor é
   if (trustProxy) app.set('trust proxy', trustProxy);
 

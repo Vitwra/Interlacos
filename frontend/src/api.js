@@ -14,7 +14,16 @@ export class ApiError extends Error {
  * @param {string} path ex.: '/auth/login'
  * @param {{ method?: string, body?: unknown }} [options]
  */
+// Demonstração no GitHub Pages (build com --mode pages): o backend roda no próprio navegador.
+const DEMO = import.meta.env.VITE_DEMO === '1';
+
 export async function api(path, { method = 'GET', body } = {}) {
+  if (DEMO) {
+    const { demoApi } = await import('virtual:demo');
+    const { status, data } = await demoApi(path, { method, body });
+    if (status >= 400) throw new ApiError(status, data?.erro ?? 'Algo deu errado. Tente de novo.');
+    return data;
+  }
   const isFile = body instanceof Blob; // fotos vão como arquivo, o resto como JSON
   let res;
   try {

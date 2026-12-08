@@ -5,6 +5,8 @@
 ![Node 22](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/react-18-61DAFB?logo=react&logoColor=black)
 
+**[Abrir a demonstração](https://vitwra.github.io/Interlacos/)** (GitHub Pages; contas para testar no aviso do topo)
+
 Loja de produtos artesanais e da roça: crochê, queijos, quitandas e hortifrúti
 de produtores locais. Projeto da disciplina de Projeto Integrador.
 
@@ -51,10 +53,27 @@ O workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) roda no 
 |---|---|
 | Todo push e pull request | Testes e auditoria do backend, build do site, verificação de dependências com falha grave (`npm audit`) e uma imagem Docker de teste, que sobe e precisa responder no site e na API |
 | Push na `main` | Publica a imagem em `ghcr.io/vitwra/interlacos` (tags `latest` e `sha-…`) |
+| Push na `main` | Publica a demonstração no GitHub Pages (veja abaixo) |
 | Tag `v*` (ex.: `git tag v1.0.0 && git push --tags`) | Publica a imagem com a versão e cria uma Release com o site compilado |
 
 O Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) abre pull requests semanais com
 atualizações de dependências, e o CI testa cada uma.
+
+## Demonstração no GitHub Pages
+
+O GitHub Pages só hospeda arquivos, sem servidor. Para a demonstração funcionar lá, o build
+`npm run build:pages` (em `frontend/`) empacota o **próprio backend** (`backend/src`, sem cópia nem
+reescrita) junto com o site, e ele roda dentro do navegador:
+
+- as peças do Node trocam por versões de navegador (`frontend/src/demo/shims`): Express, disco e
+  `node:crypto` (o scrypt dá o mesmo hash do Node, então as senhas das contas de demonstração valem);
+- os dados começam com uma cópia de `npm run demo`, gerada no CI, e ficam no `localStorage`:
+  cada visitante tem os seus, e o que um faz não aparece para os outros;
+- fotos enviadas viram data URLs (sem metadados, como no servidor) e ocupam o espaço do navegador;
+- o aviso no topo mostra as contas para testar e volta aos dados originais.
+
+O build normal (`npm run build`) não leva nada disso. O site de verdade, com dados compartilhados,
+é a imagem Docker abaixo.
 
 ## Produção (Docker)
 

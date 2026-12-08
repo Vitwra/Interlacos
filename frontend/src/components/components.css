@@ -160,3 +160,15 @@
 
 /* o fio do botão dentro do card acompanha a cor da moldura do produto */
 .product-card .btn { --yarn: var(--frame, var(--yarn-sage)); --yarn-d: var(--frame-d, var(--yarn-sage-d)); }
+
+/* aviso da demonstração no GitHub Pages */
+.demo-banner {
+  position: relative; z-index: 5;
+  background: var(--butter); color: #5c4314; font-size: 14px;
+  padding: 8px 16px; text-align: center; border-bottom: 1px solid rgba(92, 67, 20, .15);
+}
+.demo-banner p { margin: 0; }
+.demo-banner .link-btn { color: inherit; font-weight: 700; }
+.demo-banner-more { display: grid; justify-items: center; gap: 6px; padding: 8px 0 4px; }
+.demo-banner-more ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; justify-content: center; }
+.demo-banner-more code { background: rgba(255, 255, 255, .6); padding: 1px 6px; border-radius: 6px; }

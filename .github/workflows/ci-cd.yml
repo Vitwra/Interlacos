@@ -7,6 +7,7 @@
 # CD:
 #   - push na main: publica a imagem em ghcr.io/<dono>/interlacos com as tags "latest" e "sha-<commit>".
 #   - tag v* (ex.: v1.0.0): publica a imagem com a versão e cria uma Release com o site compilado (.zip).
+#   - push na main: publica a demonstração no GitHub Pages (o backend roda no navegador, dados no localStorage).
 name: CI/CD
 
 on:
@@ -139,6 +140,48 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
+
+  pages:
+    name: Demonstração no GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Dados de demonstração (criados pela própria API, com as regras de verdade)
+        working-directory: backend
+        run: |
+          npm ci
+          DB_FILE=../frontend/public/demo-db.json node scripts/demo.js
+      - name: Build da demonstração (backend empacotado para o navegador)
+        working-directory: frontend
+        env:
+          PAGES_BASE: /${{ github.event.repository.name }}/
+        run: |
+          npm ci
+          npm run build:pages
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+      - name: Publica no GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
 
   release:
     name: Release da versão
