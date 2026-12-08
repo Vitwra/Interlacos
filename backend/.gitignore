@@ -1,4 +1,5 @@
 node_modules
-data/
+# só o banco (backend/data); src/data/seed.js faz parte do código
+/data/
 .env
 *.log
