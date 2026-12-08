@@ -1,4 +1,6 @@
-.search { position: relative; flex: 0 1 380px; margin-left: auto; }
+/* busca no meio do espaço entre o logo e os botões (margens automáticas iguais dos dois lados) */
+.catalog-header { flex-wrap: nowrap; gap: 24px; }
+.search { position: relative; flex: 0 1 460px; margin-inline: auto; }
 .search .icon { position: absolute; left: 16px; top: 50%; margin-top: -10px; width: 20px; height: 20px; stroke: var(--ink-muted); stroke-width: 2; }
 .search .input { border-radius: 999px; padding: 12px 18px 12px 46px; background: var(--surface); }
 
@@ -23,7 +25,8 @@
 .empty-title { margin-top: 10px; font-family: var(--font-title); font-size: 24px; }
 
 @media (max-width: 760px) {
-  .search { order: 3; flex-basis: 100%; margin-left: 0; }
+  .catalog-header { flex-wrap: wrap; gap: 12px; }
+  .search { order: 3; flex-basis: 100%; margin-inline: 0; }
   .tabs { gap: 0 14px; padding-inline: 14px; }
   .tab { font-size: 18px; }
 }

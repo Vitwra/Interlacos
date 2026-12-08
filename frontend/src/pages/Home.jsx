@@ -33,16 +33,24 @@ const FAQ = [
   ['Quero vender na Interlaços', 'Abra um chamado na página de Ajuda contando o que você produz. A equipe libera seu acesso de produtora.'],
 ];
 
-const HERO_YARN = 'M-20 300 C90 300 120 170 230 180 S330 330 450 290 S560 110 650 120 S770 320 880 270 S990 100 1090 140 S1200 300 1260 280';
+// O desenho principal ocupa x 0–1240; as laterais (-660 a 1900) continuam o fio e aparecem em telas largas.
+const HERO_YARN = 'M-700 170 C-620 160 -560 300 -470 290 S-350 140 -250 150 S-130 300 -20 300 '
+  + 'C90 300 120 170 230 180 S330 330 450 290 S560 110 650 120 S770 320 880 270 S990 100 1090 140 S1200 300 1260 280 '
+  + 'S1360 140 1460 160 S1580 330 1690 290 S1820 150 1940 210';
 
 function HeroScene() {
   return (
     <svg
       className="hero-scene"
-      viewBox="0 0 1240 380"
+      viewBox="-660 0 2560 380"
+      preserveAspectRatio="xMidYMid slice"
       role="img"
       aria-label="Um fio de lã passa por um novelo, um queijo, uma vaquinha, um biscoito, um morango, uma cenoura e um pote de doce de leite"
     >
+      <ellipse cx="-470" cy="210" rx="160" ry="105" fill="#E8F1E6" />
+      <ellipse cx="-170" cy="240" rx="140" ry="95" fill="#FBE6EC" />
+      <ellipse cx="1420" cy="220" rx="150" ry="100" fill="#FCEFD9" />
+      <ellipse cx="1730" cy="240" rx="160" ry="100" fill="#F3E9FA" />
       <ellipse cx="160" cy="250" rx="150" ry="90" fill="#F3E9FA" />
       <ellipse cx="470" cy="200" rx="170" ry="120" fill="#FCEFD9" />
       <ellipse cx="820" cy="230" rx="170" ry="110" fill="#FBE6EC" />
@@ -55,9 +63,15 @@ function HeroScene() {
       <DoodleGroup kind="berry" x={780} y={170} scale={1.9} />
       <DoodleGroup kind="carrot" x={980} y={20} scale={1.9} rotate={-12} />
       <DoodleGroup kind="jar" x={1110} y={190} scale={1.8} />
+      <DoodleGroup kind="bread" x={-560} y={190} scale={1.8} />
+      <DoodleGroup kind="ring" x={-300} y={40} scale={1.7} />
+      <DoodleGroup kind="bag" x={1360} y={30} scale={1.8} />
+      <DoodleGroup kind="scarf" x={1640} y={170} scale={1.8} rotate={8} />
       <path fill="#E9A8BA" d="M340 70l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" />
       <path fill="#C3A6E3" d="M760 60l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z" />
       <path fill="#A9C8A6" d="M1200 70l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" />
+      <path fill="#C3A6E3" d="M-380 60l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" />
+      <path fill="#E9A8BA" d="M1560 80l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z" />
     </svg>
   );
 }

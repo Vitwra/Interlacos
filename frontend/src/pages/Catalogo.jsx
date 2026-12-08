@@ -46,7 +46,7 @@ export default function Catalogo() {
 
   return (
     <>
-      <header className="site-header container">
+      <header className="site-header container catalog-header">
         <Logo />
         <div className="search">
           <label htmlFor="busca" className="sr-only">Buscar produtos</label>

@@ -7,8 +7,9 @@
 .hero-title { max-width: 820px; margin: 0 auto; font-size: clamp(38px, 5.4vw, 60px); line-height: 1.05; }
 .hero-lead { max-width: 620px; margin: 20px auto 0; font-size: 19px; color: var(--ink-soft); }
 .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
-.hero-scene-wrap { max-width: 1320px; margin: 10px auto 0; padding: 0 12px; }
-.hero-scene { width: 100%; height: auto; }
+/* a cena vai de ponta a ponta: em telas estreitas mostra só o centro (x 0–1240), nas largas aparecem as laterais */
+.hero-scene-wrap { margin-top: 10px; overflow: hidden; }
+.hero-scene { display: block; width: 100%; height: min(calc(100vw * 380 / 1240), 400px); }
 .divider-gap { height: 40px; }
 
 /* ---------- blocos texto + conteúdo ---------- */

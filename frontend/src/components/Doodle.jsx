@@ -128,7 +128,7 @@ const SHAPES = {
       <path fill="none" d="M18 40v20M46 40v20" />
       <rect x="6" y="12" width="52" height="30" rx="3" fill="#F1E2C8" />
       <rect className="fine" x="10" y="16" width="44" height="22" rx="2" fill="none" strokeDasharray="2 3" />
-      <text className="ns" x="32" y="31" textAnchor="middle" fontFamily="Georgia, 'Times New Roman', serif" fontSize="10" letterSpacing="1.5" fill={INK}>FEIRA</text>
+      <text className="ns" x="32" y="31" textAnchor="middle" style={{ fontFamily: 'var(--font-title)' }} fontWeight="600" fontSize="10.5" letterSpacing="1" fill={INK}>FEIRA</text>
     </>
   ),
   doll: (
