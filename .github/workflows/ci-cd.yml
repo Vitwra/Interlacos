@@ -69,7 +69,7 @@ jobs:
         run: npm run build
       - name: Dependências sem vulnerabilidade alta
         run: npm audit --omit=dev --audit-level=high
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: site
           path: frontend/dist
