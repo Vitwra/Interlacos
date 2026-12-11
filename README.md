@@ -2,7 +2,7 @@
 
 [![CI/CD](https://github.com/Vitwra/Interlacos/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/Vitwra/Interlacos/actions/workflows/ci-cd.yml)
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-yellow.svg)](LICENSE)
-![Node 22](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
+![Node 24](https://img.shields.io/badge/node-24-339933?logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/react-18-61DAFB?logo=react&logoColor=black)
 
 **[Abrir a demonstração](https://vitwra.github.io/Interlacos/)** (GitHub Pages; contas para testar no aviso do topo)
