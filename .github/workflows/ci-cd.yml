@@ -181,7 +181,7 @@ jobs:
           path: frontend/dist
       - name: Publica no GitHub Pages
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   release:
     name: Release da versão
