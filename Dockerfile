@@ -4,7 +4,7 @@
 #   docker run -p 3001:3001 -v interlacos-dados:/data -e ADMINS=voce@exemplo.com interlacos
 
 # ---------- 1. compila o site ----------
-FROM node:25-alpine AS site
+FROM node:24-alpine AS site
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -12,7 +12,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------- 2. imagem final: só o necessário para rodar ----------
-FROM node:25-alpine
+FROM node:24-alpine
 ENV NODE_ENV=production \
     PORT=3001 \
     SITE_DIR=/app/site \
