@@ -7,10 +7,25 @@ import { Buffer } from 'buffer';
 globalThis.Buffer ??= Buffer; // o backend usa Buffer (fotos, senhas)
 
 const DB_KEY = 'interlacos:demo:db';
-const SID_KEY = 'interlacos:demo:sid';
+const SID_KEY = 'interlacos:demo:sid'; // versões antigas: um cookie só
+const COOKIES_KEY = 'interlacos:demo:cookies'; // os "cookies" da demonstração: { nome: valor }
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 
 let booting = null;
+// Com uma conta em cada aba, duas abas mexem nos mesmos dados. Cada aba guarda o texto que ela
+// gravou ou leu por último; antes de cada chamada, se outra aba gravou algo mais novo, relê.
+let lastSeen = null;
+
+function syncFromOtherTabs(db) {
+  const saved = localStorage.getItem(DB_KEY);
+  if (!saved || saved === lastSeen) return;
+  try {
+    const data = JSON.parse(saved);
+    for (const key of Object.keys(db.data)) delete db.data[key];
+    Object.assign(db.data, data);
+    lastSeen = saved;
+  } catch { /* dado corrompido: segue com o que a aba tem */ }
+}
 
 async function boot() {
   const [{ createApp }, { stripMetadata }, { MAX_PHOTO_BYTES }] = await Promise.all([
@@ -40,7 +55,9 @@ async function boot() {
 
   db.save = () => {
     try {
-      localStorage.setItem(DB_KEY, JSON.stringify(db.data));
+      const json = JSON.stringify(db.data);
+      localStorage.setItem(DB_KEY, json);
+      lastSeen = json;
     } catch {
       console.warn('[demo] O navegador não deixou guardar mais dados (fotos grandes ocupam espaço).');
     }
@@ -51,14 +68,20 @@ async function boot() {
     remove: () => {},
   };
   db.save();
-  return { app, maxPhoto: MAX_PHOTO_BYTES };
+  return { app, db, maxPhoto: MAX_PHOTO_BYTES };
 }
 
 const clone = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
 
 /** Atende uma chamada como a API faria. @returns {Promise<{ status: number, data: unknown }>} */
-export async function demoApi(path, { method = 'GET', body } = {}) {
-  const { app, maxPhoto } = await (booting ??= boot());
+const loadCookies = () => {
+  try { return JSON.parse(localStorage.getItem(COOKIES_KEY)) ?? {}; } catch { return {}; }
+};
+const saveCookies = (jar) => localStorage.setItem(COOKIES_KEY, JSON.stringify(jar));
+
+export async function demoApi(path, { method = 'GET', body, slot } = {}) {
+  const { app, db, maxPhoto } = await (booting ??= boot());
+  syncFromOtherTabs(db);
   const url = new URL(`/api${path}`, 'https://demo.local');
   const headers = {};
   let reqBody;
@@ -70,8 +93,10 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
     reqBody = clone(body); // como se tivesse passado pela rede
     headers['content-type'] = 'application/json';
   }
-  const sid = localStorage.getItem(SID_KEY);
-  if (sid) headers.cookie = `sid=${sid}`;
+  if (slot) headers['x-session-slot'] = slot;
+  const jar = loadCookies();
+  const cookie = Object.entries(jar).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; ');
+  if (cookie) headers.cookie = cookie;
 
   return new Promise((resolve) => {
     const finish = (status, data) => resolve({ status, data: clone(data) });
@@ -81,8 +106,8 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       set() { return this; },
       json(data) { finish(this.statusCode, data); return this; },
       end() { finish(this.statusCode, null); return this; },
-      cookie(_name, value) { localStorage.setItem(SID_KEY, value); return this; },
-      clearCookie() { localStorage.removeItem(SID_KEY); return this; },
+      cookie(name, value) { const j = loadCookies(); j[name] = value; saveCookies(j); return this; },
+      clearCookie(name) { const j = loadCookies(); delete j[name]; saveCookies(j); return this; },
     };
     const req = {
       method,
@@ -107,4 +132,5 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
 export function resetDemo() {
   localStorage.removeItem(DB_KEY);
   localStorage.removeItem(SID_KEY);
+  localStorage.removeItem(COOKIES_KEY);
 }

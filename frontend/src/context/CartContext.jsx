@@ -1,28 +1,16 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useProducts } from './ProductsContext';
+import { loadCart, saveCart } from '../session';
 
+// O carrinho é da sessão da aba (session.js): com uma conta em cada aba, cada uma tem o seu.
 const CartContext = createContext(null);
-const STORAGE_KEY = 'interlacos:cart';
-
-function loadCart() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return saved && typeof saved === 'object' ? saved : {};
-  } catch {
-    return {};
-  }
-}
 
 export function CartProvider({ children }) {
   const { getProduct } = useProducts();
   const [quantities, setQuantities] = useState(loadCart);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(quantities));
-    } catch {
-      /* armazenamento indisponível: segue só em memória */
-    }
+    saveCart(quantities); // sem armazenamento disponível, segue só em memória
   }, [quantities]);
 
   const value = useMemo(() => {

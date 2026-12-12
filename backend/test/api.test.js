@@ -908,6 +908,48 @@ test('segurança: no site, a sessão fica num cookie HttpOnly e pedidos de outro
   assert.equal((await fetch(`${base}/auth/eu`, { headers: { cookie } })).status, 401);
 });
 
+test('sessão por aba: uma conta em cada aba do mesmo navegador', async () => {
+  await novaConta('Aba Um', 'aba.um@teste.com');
+  await novaConta('Aba Dois', 'aba.dois@teste.com');
+  const jar = {}; // os cookies do "navegador", como ele mandaria em todas as abas
+  const send = (path, slot, init = {}) => fetch(base + path, {
+    ...init,
+    headers: { ...init.headers, 'x-session-slot': slot, cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') },
+  });
+  const keep = (res) => {
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(';');
+      const [k, v] = pair.split('=');
+      if (v) jar[k] = v; else delete jar[k];
+    }
+    return res;
+  };
+  const entrar = async (slot, email) => keep(await send('/auth/login', slot, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, senha: '12345678' }),
+  }));
+  const quem = async (slot) => {
+    const res = await send('/auth/eu', slot);
+    return res.ok ? (await res.json()).email : res.status;
+  };
+  const A = 'a'.repeat(24);
+  const B = 'b'.repeat(24);
+
+  assert.equal((await entrar(A, 'aba.um@teste.com')).status, 200);
+  assert.equal((await entrar(B, 'aba.dois@teste.com')).status, 200);
+  assert.ok(jar[`sid_${A}`] && jar[`sid_${B}`]);
+  assert.equal(await quem(A), 'aba.um@teste.com'); // a primeira aba continua na conta dela
+  assert.equal(await quem(B), 'aba.dois@teste.com');
+
+  keep(await send('/auth/sair', B, { method: 'POST' })); // sair numa aba não tira a outra
+  assert.equal(await quem(B), 401);
+  assert.equal(await quem(A), 'aba.um@teste.com');
+  assert.equal(await quem('curto'), 401); // identificador fora do formato: vale o cookie "sid", que não existe aqui
+
+  // muitas abas: o navegador guarda no máximo 8 cookies de sessão
+  for (let i = 0; i < 10; i++) await entrar(`c${i}`.padEnd(24, 'x'), 'aba.um@teste.com');
+  assert.ok(Object.keys(jar).filter((k) => k.startsWith('sid_')).length <= 8);
+});
+
 test('segurança: acesso de produtora só com o código de convite, de uso único', async () => {
   const adm = await login('adm@teste.com');
   // alguém cria a conta antes, com o e-mail da produtora

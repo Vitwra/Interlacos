@@ -34,19 +34,36 @@ export const sha256 = (value) => createHash('sha256').update(value).digest('hex'
 export const SESSION_COOKIE = 'sid';
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-function cookieValue(req, name) {
+// Cada aba do site tem a própria sessão: a aba manda um identificador dela em "X-Session-Slot" e a
+// sessão fica no cookie sid_<identificador>. Assim dá para estar com uma conta numa aba e outra conta
+// em outra, e o token continua HttpOnly. Sem o cabeçalho (clientes de API, testes) vale o cookie "sid".
+const SLOT_RE = /^[a-z0-9]{16,40}$/;
+const MAX_TAB_SESSIONS = 8; // cookies de aba guardados no navegador, para o cabeçalho não crescer sem fim
+
+/** Nome do cookie de sessão desta requisição. */
+const cookieName = (req) => {
+  const slot = req.get('x-session-slot');
+  return slot && SLOT_RE.test(slot) ? `${SESSION_COOKIE}_${slot}` : SESSION_COOKIE;
+};
+
+function allCookies(req) {
+  const out = {};
   for (const part of (req.get('cookie') || '').split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === name) return decodeURIComponent(v.join('='));
+    if (k) {
+      try { out[k] = decodeURIComponent(v.join('=')); } catch { /* cookie malformado: ignora */ }
+    }
   }
-  return null;
+  return out;
 }
+
+const cookieValue = (req, name) => allCookies(req)[name] ?? null;
 
 /** Token da requisição e por onde veio: 'bearer' (cabeçalho) ou 'cookie'. */
 function readToken(req) {
   const [scheme, token] = (req.get('authorization') || '').split(' ');
   if (scheme === 'Bearer' && token) return { token, via: 'bearer' };
-  const cookie = cookieValue(req, SESSION_COOKIE);
+  const cookie = cookieValue(req, cookieName(req));
   return cookie ? { token: cookie, via: 'cookie' } : null;
 }
 
@@ -62,12 +79,34 @@ const cookieOptions = (req) => ({
  * O token só vai no corpo para quem pediu (cliente de API).
  */
 export function startSession(db, req, res, user) {
+  pruneTabSessions(db, req, res);
   const token = createSession(db, user.id);
-  res.cookie(SESSION_COOKIE, token, { ...cookieOptions(req), maxAge: SESSION_DAYS * DAY_MS });
+  res.cookie(cookieName(req), token, { ...cookieOptions(req), maxAge: SESSION_DAYS * DAY_MS });
   return { ...(req.get('x-auth-mode') === 'bearer' ? { token } : {}), usuario: publicUser(db, user) };
 }
 
-export const clearSessionCookie = (req, res) => res.clearCookie(SESSION_COOKIE, cookieOptions(req));
+export const clearSessionCookie = (req, res) => res.clearCookie(cookieName(req), cookieOptions(req));
+
+/**
+ * Antes de abrir uma sessão numa aba: apaga os cookies de outras abas cuja sessão já acabou e,
+ * se ainda sobrarem muitos, encerra os mais antigos (a aba deles volta a pedir login).
+ */
+function pruneTabSessions(db, req, res) {
+  const current = cookieName(req);
+  const now = Date.now();
+  const alive = [];
+  for (const [name, token] of Object.entries(allCookies(req))) {
+    if (!name.startsWith(`${SESSION_COOKIE}_`) || name === current) continue;
+    const session = db.data.sessions.find((s) => s.tokenHash === sha256(token));
+    if (session && session.expiresAt > now) alive.push({ name, token, expiresAt: session.expiresAt });
+    else res.clearCookie(name, cookieOptions(req));
+  }
+  alive.sort((a, b) => b.expiresAt - a.expiresAt);
+  for (const old of alive.slice(MAX_TAB_SESSIONS - 1)) {
+    res.clearCookie(old.name, cookieOptions(req));
+    db.data.sessions = db.data.sessions.filter((s) => s.tokenHash !== sha256(old.token));
+  }
+}
 
 /** Cria uma sessão e devolve o token. Só o hash do token fica salvo; sessões vencidas são apagadas. */
 export function createSession(db, userId) {
