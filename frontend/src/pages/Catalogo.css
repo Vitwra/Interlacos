@@ -8,7 +8,7 @@
 .catalog-title { font-size: clamp(36px, 4.4vw, 48px); line-height: 1.05; }
 
 .tabs {
-  display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 24px; padding: 6px 22px 0;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; margin-top: 24px; padding: 6px 22px 0;
   background: var(--surface); border-radius: 28px; box-shadow: var(--shadow-card);
 }
 .tab {
