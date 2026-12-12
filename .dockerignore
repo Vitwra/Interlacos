@@ -7,6 +7,7 @@
 .github
 backend/data
 backend/test
+frontend/test
 backend/scripts
 **/.env
 **/.env.*

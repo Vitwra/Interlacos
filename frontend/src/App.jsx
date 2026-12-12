@@ -13,6 +13,7 @@ import Ajuda from './pages/Ajuda';
 import Forum from './pages/Forum';
 import Termos from './pages/Termos';
 import Impacto from './pages/Impacto';
+import Produtoras from './pages/Produtoras';
 import SideDoodles from './components/SideDoodles';
 import DemoBanner from './components/DemoBanner';
 
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/produtos" element={<Catalogo />} />
+        <Route path="/produtoras" element={<Produtoras />} />
         <Route path="/feiras" element={<Feiras />} />
         <Route path="/ajuda" element={<Ajuda />} />
         <Route path="/forum" element={<Forum />} />

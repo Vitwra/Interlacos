@@ -24,6 +24,7 @@ export default function Footer() {
         <nav className="footer-col" aria-label="Comprar">
           <h2>Comprar</h2>
           <Link to="/produtos">Todos os produtos</Link>
+          <Link to="/produtoras">Conheça as produtoras</Link>
           <Link to="/feiras">Feiras e locais de retirada</Link>
           <Link to="/carrinho">Meu carrinho</Link>
           <Link to={user ? '/perfil' : '/login'}>{user ? 'Meus pedidos' : 'Entrar ou criar conta'}</Link>
