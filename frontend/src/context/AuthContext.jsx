@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { startTabSession, sessionSharedWithOtherTabs, leaveTabSession } from '../session';
 
 const AuthContext = createContext(null);
 const OLD_TOKEN_KEY = 'interlacos:token'; // versões antigas guardavam o token aqui
@@ -30,6 +31,16 @@ export function AuthProvider({ children }) {
     return () => { cancelled = true; };
   }, [saveSession, clearSession]);
 
+  const enterAccount = useCallback(async (path, body) => {
+    const undo = startTabSession();
+    try {
+      saveSession(await api(path, { method: 'POST', body }));
+    } catch (err) {
+      undo(); // login recusado: a aba volta para a sessão que tinha
+      throw err;
+    }
+  }, [saveSession]);
+
   const value = useMemo(() => ({
     user,
     /** Muda quando alguém entra ou sai: use nas dependências de efeitos que buscam dados da conta. */
@@ -37,15 +48,20 @@ export function AuthProvider({ children }) {
     status,
     /** Depois de ativar o acesso de produtora, por exemplo. */
     setUser,
-    login: async (email, senha) => saveSession(await api('/auth/login', { method: 'POST', body: { email, senha } })),
-    register: async (nome, email, senha, aceite) => saveSession(await api('/auth/cadastro', { method: 'POST', body: { nome, email, senha, aceite } })),
+    // Entrar abre uma sessão nova só nesta aba: as outras abas continuam na conta delas.
+    login: (email, senha) => enterAccount('/auth/login', { email, senha }),
+    register: (nome, email, senha, aceite) => enterAccount('/auth/cadastro', { nome, email, senha, aceite }),
     /** Exclui a conta (pede a senha) e sai. */
     deleteAccount: async (senha) => {
       await api('/auth/eu', { method: 'DELETE', body: { senha } });
       clearSession();
     },
     logout: async () => {
-      try { await api('/auth/sair', { method: 'POST' }); } catch { /* sai mesmo assim */ }
+      if (await sessionSharedWithOtherTabs()) {
+        leaveTabSession(); // outra aba usa esta sessão: só esta aba sai
+      } else {
+        try { await api('/auth/sair', { method: 'POST' }); } catch { /* sai mesmo assim */ }
+      }
       clearSession();
     },
     updateProfile: async (changes) => {
@@ -73,7 +89,7 @@ export function AuthProvider({ children }) {
       setUser((u) => ({ ...u, addresses }));
       return addresses;
     },
-  }), [user, status, saveSession, clearSession]);
+  }), [user, status, saveSession, clearSession, enterAccount]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

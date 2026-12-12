@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useCart } from '../context/CartContext';
 import { useProducts } from '../context/ProductsContext';
 import { formatBRL } from '../data/products';
 import ProductArt from './ProductArt';
 import FavoriteButton from './FavoriteButton';
+import AddToCartButton from './AddToCartButton';
 import { fairWhen } from '../data/pickup';
 
 // cores do fio da moldura: cada vez que o mouse entra no card, sorteia uma diferente da anterior
@@ -16,13 +16,10 @@ const nextColor = (prev) => {
 
 /** Card do catálogo. `highlighted` mostra a moldura de fio. */
 export default function ProductCard({ product, highlighted = false, onHighlight }) {
-  const { has, add, qtyOf } = useCart();
   const { getMaker, fairsOf } = useProducts();
   const maker = getMaker(product.maker);
-  const added = has(product.id);
   const soldOut = product.stock === 0;
   const lastOnes = !soldOut && product.stock <= 3;
-  const atLimit = !soldOut && qtyOf(product.id) >= product.stock;
   // esgotou no site: se a produtora vai a uma feira, ainda dá para procurar lá
   const nextFair = soldOut ? fairsOf(product.maker)[0] : null;
   const [frame, setFrame] = useState(() => nextColor());
@@ -83,14 +80,7 @@ export default function ProductCard({ product, highlighted = false, onHighlight 
 
       <div className="product-foot">
         <span className="price">{formatBRL(product.price)}</span>
-        <button
-          type="button"
-          className={`btn ${added ? 'btn-added' : 'btn-primary'}`}
-          onClick={() => add(product.id)}
-          disabled={soldOut || atLimit}
-        >
-          {soldOut ? 'Esgotado' : atLimit ? 'Tudo no carrinho' : added ? 'Adicionar +1' : 'Adicionar'}
-        </button>
+        <AddToCartButton product={product} />
       </div>
     </article>
   );

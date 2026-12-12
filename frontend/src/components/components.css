@@ -67,8 +67,14 @@
 .product-name { font-size: 21px; line-height: 1.2; }
 .product-desc { font-size: 14px; color: var(--ink-soft); }
 .product-maker { font-size: 13px; color: var(--ink-muted); }
-.product-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.product-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .product-foot .btn { padding: 10px 18px; font-size: 15px; }
+/* Botão Adicionar: uma linha só e largura fixa (a do texto mais longo), para não crescer ao clicar */
+.btn.add-btn { display: inline-grid; justify-items: center; flex: none; white-space: nowrap; transition: background-color .25s ease, color .25s ease, transform .2s ease; }
+.product-foot .btn.add-btn { padding: 10px 14px; font-size: 14px; }
+.add-btn-label { grid-area: 1 / 1; }
+.add-btn-label[data-on="false"] { visibility: hidden; }
+.add-btn.btn-added:disabled { opacity: 1; }
 .price { font-weight: 700; font-size: 18px; white-space: nowrap; }
 .btn-added { background: var(--sage); color: #2f4a2d; }
 

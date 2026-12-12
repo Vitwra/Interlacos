@@ -5,13 +5,12 @@ import FavoriteButton from '../FavoriteButton';
 import ProductArt from '../ProductArt';
 import { useAuth } from '../../context/AuthContext';
 import Doodle from '../Doodle';
-import { useCart } from '../../context/CartContext';
+import AddToCartButton from '../AddToCartButton';
 import { formatBRL } from '../../data/products';
 
 export default function Favoritos() {
   const { getProduct } = useProducts();
   const { user } = useAuth();
-  const { add, has } = useCart();
   const favorites = user.favorites.map(getProduct).filter(Boolean);
 
   if (favorites.length === 0) {
@@ -42,9 +41,7 @@ export default function Favoritos() {
             <span className="muted small fav-maker" title={p.maker}>por {p.maker}</span>
             <div className="fav-foot">
               <span className="price">{formatBRL(p.price)}</span>
-              <button type="button" className={`btn ${has(p.id) ? 'btn-added' : 'btn-primary'}`} onClick={() => add(p.id)} disabled={p.stock === 0}>
-                {p.stock === 0 ? 'Esgotado' : has(p.id) ? '+1' : 'Adicionar'}
-              </button>
+              <AddToCartButton product={p} />
             </div>
           </article>
         ))}
