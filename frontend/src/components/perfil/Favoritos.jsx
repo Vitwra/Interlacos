@@ -39,7 +39,7 @@ export default function Favoritos() {
               <span className="fav-thumb" style={{ background: p.bg }}><ProductArt product={p} size="50%" /></span>
               <span className="fav-name">{p.name}</span>
             </Link>
-            <span className="muted small">por {p.maker}</span>
+            <span className="muted small fav-maker" title={p.maker}>por {p.maker}</span>
             <div className="fav-foot">
               <span className="price">{formatBRL(p.price)}</span>
               <button type="button" className={`btn ${has(p.id) ? 'btn-added' : 'btn-primary'}`} onClick={() => add(p.id)} disabled={p.stock === 0}>
