@@ -46,15 +46,19 @@ export function YarnUnderline({ color = 'pink' }) {
   );
 }
 
-/** Barra de progresso em forma de fio (0–100). */
+/**
+ * Barra de progresso em forma de fio (0–100). O fio colorido tem a largura toda e é recortado
+ * até `value`: assim ele segue exatamente a mesma onda do pontilhado de baixo.
+ */
 export function YarnProgress({ value, color = 'sage' }) {
   const d = 'M4 10 C60 2 110 18 200 10 S340 2 396 10';
+  const pct = Math.min(100, Math.max(0, value));
   return (
-    <div className="yarn-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}>
+    <div className="yarn-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
       <svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true">
         <path className="yarn" d={d} stroke="#EADFCF" strokeWidth="5" strokeDasharray="1 8" />
       </svg>
-      <svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true" style={{ width: `${value}%` }}>
+      <svg className="yarn-progress-fill" viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true" style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }}>
         <YarnPath d={d} color={color} width={9} shine={false} />
       </svg>
     </div>

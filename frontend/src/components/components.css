@@ -98,6 +98,9 @@
 .yarn-underline { position: absolute; left: 0; right: 0; bottom: 2px; width: 100%; height: 12px; }
 .yarn-progress { position: relative; height: 26px; }
 .yarn-progress svg { position: absolute; top: 0; left: 0; height: 100%; width: 100%; }
+/* quando o pedido avança, o fio "cresce" até a etapa nova */
+.yarn-progress-fill { transition: clip-path .6s ease; }
+@media (prefers-reduced-motion: reduce) { .yarn-progress-fill { transition: none; } }
 
 @media (max-width: 760px) {
   .site-header { justify-content: center; }

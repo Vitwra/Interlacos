@@ -40,6 +40,8 @@ function ReceiveText({ f }) {
   );
 }
 
+const REFRESH_MS = 60_000;
+
 /** Pedidos do usuário logado, vindos da API. */
 export function useOrders() {
   const { sessionId } = useAuth();
@@ -49,10 +51,20 @@ export function useOrders() {
     setState((s) => ({ ...s, status: s.status === 'ready' ? 'ready' : 'loading' }));
     api('/pedidos')
       .then((orders) => setState({ status: 'ready', orders, error: '' }))
-      .catch((err) => setState({ status: 'error', orders: [], error: err.message }));
+      // falha numa atualização em segundo plano: mantém a lista que já está na tela
+      .catch((err) => setState((s) => (s.status === 'ready' ? s : { status: 'error', orders: [], error: err.message })));
   }, [sessionId]);
 
   useEffect(() => { load(); }, [load]);
+
+  // o andamento muda do lado da produtora: atualiza ao voltar para a aba e a cada minuto com ela aberta
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') load(); };
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [load]);
+
   // troca um pedido atualizado (depois de cancelar ou avaliar)
   const replace = useCallback((order) => setState((s) => ({ ...s, orders: s.orders.map((o) => (o.code === order.code ? order : o)) })), []);
   return { ...state, reload: load, replace };
