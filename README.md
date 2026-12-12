@@ -3,7 +3,7 @@
 [![CI/CD](https://github.com/Vitwra/Interlacos/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/Vitwra/Interlacos/actions/workflows/ci-cd.yml)
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-yellow.svg)](LICENSE)
 ![Node 24](https://img.shields.io/badge/node-24-339933?logo=node.js&logoColor=white)
-![React](https://img.shields.io/badge/react-18-61DAFB?logo=react&logoColor=black)
+![React](https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=black)
 
 **[Abrir a demonstração](https://vitwra.github.io/Interlacos/)** (GitHub Pages; contas para testar no aviso do topo)
 
@@ -39,6 +39,7 @@ Veja os logins em [`backend/README.md`](backend/README.md#dados-de-demonstraçã
 ```bash
 cd backend && npm test          # testes automatizados (inclui testes de ataque)
 cd backend && npm run auditoria # percorre os fluxos de cliente, produtora, avaliações, fórum e atendimento
+cd frontend && npm test         # regras do site: busca e filtros, paginação, produtoras, formas de receber
 ```
 
 A auditoria sobe a API num banco temporário (não mexe em `data/`), faz o que uma pessoa faria em cada
@@ -51,7 +52,7 @@ O workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) roda no 
 
 | Quando | O que faz |
 |---|---|
-| Todo push e pull request | Testes e auditoria do backend, build do site, verificação de dependências com falha grave (`npm audit`) e uma imagem Docker de teste, que sobe e precisa responder no site e na API |
+| Todo push e pull request | Testes e auditoria do backend, testes e build do site, verificação de dependências com falha grave (`npm audit`) e uma imagem Docker de teste, que sobe e precisa responder no site e na API |
 | Push na `main` | Publica a imagem em `ghcr.io/vitwra/interlacos` (tags `latest` e `sha-…`) |
 | Push na `main` | Publica a demonstração no GitHub Pages (veja abaixo) |
 | Tag `v*` (ex.: `git tag v1.0.0 && git push --tags`) | Publica a imagem com a versão e cria uma Release com o site compilado |
