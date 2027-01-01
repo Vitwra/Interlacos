@@ -89,7 +89,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Nome da imagem (o registro exige minúsculas)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/interlacos" >> "$GITHUB_ENV"
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Monta a imagem para testar
         uses: docker/build-push-action@v7
         with:
